@@ -1,0 +1,15 @@
+<resources>
+    <!-- Window theme: only matters until Compose draws the first frame. -->
+    <style name="Theme.DocShelf" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_light</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.DocShelf.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/window_light</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/launcher_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.DocShelf</item>
+    </style>
+</resources>

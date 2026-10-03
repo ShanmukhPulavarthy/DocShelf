@@ -1,0 +1,330 @@
+package com.docshelf.app.ui.settings
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.RoundedPolygon
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.docshelf.app.BuildConfig
+import com.docshelf.app.R
+import com.docshelf.app.domain.ThemeMode
+import com.docshelf.app.ui.components.MorphShape
+
+@Composable
+fun SettingsScreen(
+    onBack: () -> Unit,
+    viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
+) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text("Settings") },
+                navigationIcon = {
+                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+                start = 16.dp,
+                end = 16.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { SectionHeader("Appearance") }
+            item {
+                ThemeOptions(selected = settings.themeMode, onSelect = viewModel::selectTheme)
+            }
+            item { SectionHeader("Feedback") }
+            item {
+                HapticsSetting(
+                    supported = viewModel.hapticsSupported,
+                    checked = settings.hapticsEnabled && viewModel.hapticsSupported,
+                    onCheckedChange = viewModel::setHapticsEnabled,
+                )
+            }
+            item { SectionHeader("About") }
+            item { AboutCard() }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 4.dp),
+    )
+}
+
+private data class ThemeOption(
+    val mode: ThemeMode,
+    val label: String,
+    @param:DrawableRes val icon: Int,
+    val shape: RoundedPolygon,
+)
+
+@Composable
+private fun ThemeOptions(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    val options = remember {
+        listOf(
+            ThemeOption(ThemeMode.Light, "Light", R.drawable.ic_light_mode, MaterialShapes.Sunny),
+            ThemeOption(ThemeMode.Dark, "Dark", R.drawable.ic_dark_mode, MaterialShapes.Cookie9Sided),
+            ThemeOption(ThemeMode.System, "System default", R.drawable.ic_auto_mode, MaterialShapes.Clover4Leaf),
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        options.forEach { option ->
+            ThemeOptionCard(
+                option = option,
+                selected = option.mode == selected,
+                onClick = { onSelect(option.mode) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeOptionCard(
+    option: ThemeOption,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val motion = MaterialTheme.motionScheme
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = when {
+            pressed -> 0.92f
+            selected -> 1f
+            else -> 0.96f
+        },
+        animationSpec = motion.fastSpatialSpec(),
+        label = "cardScale",
+    )
+    // Icon container morphs from a circle into the option's expressive shape when selected.
+    val morphProgress by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = motion.slowSpatialSpec(),
+        label = "morph",
+    )
+    val container by animateColorAsState(
+        if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
+        motion.defaultEffectsSpec(),
+        label = "container",
+    )
+    val iconContainer by animateColorAsState(
+        if (selected) colors.primary else colors.surfaceContainerHighest,
+        motion.defaultEffectsSpec(),
+        label = "iconContainer",
+    )
+    val iconTint by animateColorAsState(
+        if (selected) colors.onPrimary else colors.onSurfaceVariant,
+        motion.defaultEffectsSpec(),
+        label = "iconTint",
+    )
+    val morph = remember(option.shape) { Morph(MaterialShapes.Circle, option.shape) }
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .semantics {
+                this.selected = selected
+                role = Role.RadioButton
+            },
+        shape = RoundedCornerShape(28.dp),
+        color = container,
+        interactionSource = interaction,
+    ) {
+        Box {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp, horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(MorphShape(morph, morphProgress))
+                        .background(iconContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(option.icon),
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    textAlign = TextAlign.Center,
+                    color = if (selected) colors.onSecondaryContainer else colors.onSurface,
+                    minLines = 2,
+                    maxLines = 2,
+                )
+            }
+            AnimatedVisibility(
+                visible = selected,
+                enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                exit = scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(24.dp).background(colors.primary, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        tint = colors.onPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HapticsSetting(supported: Boolean, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        ListItem(
+            headlineContent = { Text("Haptic feedback", style = MaterialTheme.typography.titleMedium) },
+            supportingContent = {
+                Text(if (supported) "Crisp taps on supported motors" else "Not supported on this device")
+            },
+            trailingContent = {
+                Switch(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    enabled = supported,
+                    thumbContent = if (checked) {
+                        {
+                            Icon(
+                                painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
+            },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        )
+    }
+}
+
+@Composable
+private fun AboutCard() {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        ListItem(
+            headlineContent = { Text("DocShelf", style = MaterialTheme.typography.titleMedium) },
+            supportingContent = {
+                Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            },
+            leadingContent = {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_doc_all),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        )
+    }
+}

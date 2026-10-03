@@ -1,0 +1,42 @@
+package com.docshelf.app
+
+import android.app.Application
+import com.docshelf.app.data.SettingsRepository
+import com.docshelf.app.domain.AppSettings
+import com.docshelf.app.haptics.HapticsManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.runBlocking
+
+/** Simple manual dependency container — no DI framework needed for an app this size. */
+class DocShelfApp : Application() {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    lateinit var settingsRepository: SettingsRepository
+        private set
+    lateinit var haptics: HapticsManager
+        private set
+
+    /**
+     * Current settings. The first value is read synchronously, before any Activity starts,
+     * so the saved theme is applied to the very first frame (no light flash when starting
+     * in dark mode). The preferences file is tiny, so this takes a few milliseconds.
+     */
+    lateinit var settings: StateFlow<AppSettings>
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        settingsRepository = SettingsRepository(this)
+        haptics = HapticsManager(this)
+        val initial = runBlocking { settingsRepository.current() }
+        settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, initial)
+        settings.onEach { haptics.enabled = it.hapticsEnabled }.launchIn(appScope)
+    }
+}

@@ -1,0 +1,28 @@
+package com.docshelf.app.domain
+
+enum class ThemeMode { Light, Dark, System }
+
+enum class SortField { Name, DateModified, Size }
+
+/** [ascending] means A→Z, oldest first, or smallest first. */
+data class SortOption(val field: SortField, val ascending: Boolean) {
+    /** Tapping the active option flips the direction; a new option starts at its natural default. */
+    fun select(newField: SortField): SortOption =
+        if (newField == field) copy(ascending = !ascending) else defaultFor(newField)
+
+    companion object {
+        val Default = SortOption(SortField.DateModified, ascending = false)
+
+        fun defaultFor(field: SortField) = when (field) {
+            SortField.Name -> SortOption(field, ascending = true)
+            SortField.DateModified -> SortOption(field, ascending = false)
+            SortField.Size -> SortOption(field, ascending = false)
+        }
+    }
+}
+
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.System,
+    val sort: SortOption = SortOption.Default,
+    val hapticsEnabled: Boolean = true,
+)
