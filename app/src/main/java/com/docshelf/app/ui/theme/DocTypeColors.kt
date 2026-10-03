@@ -1,0 +1,76 @@
+package com.docshelf.app.ui.theme
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import com.docshelf.app.R
+import com.docshelf.app.domain.DocTab
+import com.docshelf.app.domain.DocType
+
+@Immutable
+data class DocColors(val accent: Color, val container: Color, val onContainer: Color)
+
+private data class Palette(val light: DocColors, val dark: DocColors)
+
+private val PdfPalette = Palette(
+    light = DocColors(Color(0xFFD32F2F), Color(0xFFFFDAD6), Color(0xFF410002)),
+    dark = DocColors(Color(0xFFFFB4AB), Color(0xFF5C1A16), Color(0xFFFFDAD6)),
+)
+private val WordPalette = Palette(
+    light = DocColors(Color(0xFF1E5BD8), Color(0xFFDAE2FF), Color(0xFF001848)),
+    dark = DocColors(Color(0xFFB0C6FF), Color(0xFF0F3A8A), Color(0xFFDAE2FF)),
+)
+private val PowerPointPalette = Palette(
+    light = DocColors(Color(0xFFD9590B), Color(0xFFFFDBCB), Color(0xFF341000)),
+    dark = DocColors(Color(0xFFFFB68F), Color(0xFF6E2C00), Color(0xFFFFDBCB)),
+)
+private val ExcelPalette = Palette(
+    light = DocColors(Color(0xFF1E8E3E), Color(0xFFC7F0CF), Color(0xFF00210A)),
+    dark = DocColors(Color(0xFF8AD8A0), Color(0xFF0B4F22), Color(0xFFC7F0CF)),
+)
+private val TextPalette = Palette(
+    light = DocColors(Color(0xFF5F6368), Color(0xFFE3E3E8), Color(0xFF1B1C1F)),
+    dark = DocColors(Color(0xFFC4C7CC), Color(0xFF3C3F44), Color(0xFFE3E3E8)),
+)
+
+/** Accent colours per type (PDF red, Word blue, PowerPoint orange, Excel green, Text gray). */
+@Composable
+fun docColors(type: DocType?): DocColors {
+    val dark = LocalDarkTheme.current
+    val palette = when (type) {
+        DocType.Pdf -> PdfPalette
+        DocType.Word -> WordPalette
+        DocType.PowerPoint -> PowerPointPalette
+        DocType.Excel -> ExcelPalette
+        DocType.Text -> TextPalette
+        null -> null
+    }
+    val target = when {
+        palette != null -> if (dark) palette.dark else palette.light
+        else -> MaterialTheme.colorScheme.let { DocColors(it.primary, it.primaryContainer, it.onPrimaryContainer) }
+    }
+    // Crossfade together with the rest of the theme.
+    val spec = tween<Color>(450)
+    return DocColors(
+        accent = animateColorAsState(target.accent, spec, label = "accent").value,
+        container = animateColorAsState(target.container, spec, label = "container").value,
+        onContainer = animateColorAsState(target.onContainer, spec, label = "onContainer").value,
+    )
+}
+
+@DrawableRes
+fun DocType?.iconRes(): Int = when (this) {
+    DocType.Pdf -> R.drawable.ic_doc_pdf
+    DocType.Word -> R.drawable.ic_doc_word
+    DocType.PowerPoint -> R.drawable.ic_doc_slides
+    DocType.Excel -> R.drawable.ic_doc_sheet
+    DocType.Text -> R.drawable.ic_doc_text
+    null -> R.drawable.ic_doc_all
+}
+
+@DrawableRes
+fun DocTab.iconRes(): Int = type.iconRes()

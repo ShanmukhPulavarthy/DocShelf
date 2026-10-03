@@ -1,45 +1,284 @@
 package com.docshelf.app.ui.home
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.docshelf.app.R
+import com.docshelf.app.domain.DocTab
+import com.docshelf.app.domain.Document
+import com.docshelf.app.ui.components.EmptyState
+import com.docshelf.app.ui.permission.PermissionContent
+import com.docshelf.app.ui.permission.rememberStorageAccessState
+import com.docshelf.app.ui.theme.docColors
+import com.docshelf.app.ui.theme.iconRes
+import kotlinx.coroutines.launch
 
-/** Phase 3 placeholder — replaced by the full document list in Phase 4. */
 @Composable
-fun HomeScreen(onOpenSettings: () -> Unit) {
+fun HomeScreen(
+    onOpenSettings: () -> Unit,
+    viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
+) {
+    val access = rememberStorageAccessState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val snackbarHost = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    // Re-scan every time the screen resumes, and as soon as access is granted.
+    LifecycleResumeEffect(access.status) {
+        if (access.isGranted) viewModel.refresh()
+        onPauseOrDispose { }
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHost) },
         topBar = {
-            TopAppBar(
-                title = { Text("DocShelf") },
-                actions = {
-                    IconButton(onClick = onOpenSettings, shapes = IconButtonDefaults.shapes()) {
-                        Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
-                    }
-                },
-            )
+            Column(Modifier.statusBarsPadding()) {
+                if (access.isGranted) {
+                    SearchRow(
+                        query = query,
+                        placeholder = if (state.selectedTab == DocTab.All) {
+                            "Search all documents"
+                        } else {
+                            "Search ${state.selectedTab.title} files"
+                        },
+                        onQueryChange = viewModel::onQueryChange,
+                        onClear = viewModel::clearQuery,
+                        onOpenSettings = onOpenSettings,
+                    )
+                    DocTabRow(
+                        selected = state.selectedTab,
+                        countFor = state::countFor,
+                        onSelect = viewModel::selectTab,
+                    )
+                    SortButtonGroup(sort = state.sort, onSelect = viewModel::selectSort)
+                    if (!state.isLoading) ResultCount(state)
+                } else {
+                    TitleRow(onOpenSettings)
+                }
+            }
         },
     ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            LoadingIndicator()
-            Text("Documents arrive in Phase 4", style = MaterialTheme.typography.titleMedium)
+        val contentModifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())
+        when {
+            !access.isGranted -> PermissionContent(access.status, access::request, contentModifier)
+            state.isLoading -> FirstScanContent(contentModifier)
+            else -> DocumentLists(
+                state = state,
+                bottomPadding = padding.calculateBottomPadding(),
+                onRefresh = { viewModel.refresh(fromPull = true) },
+                onOpen = { document ->
+                    focusManager.clearFocus()
+                    val error = when (context.openDocument(document)) {
+                        OpenResult.Opened -> null
+                        OpenResult.NoApp -> "No app found to open .${document.extension} files"
+                        OpenResult.Failed -> "Couldn't open ${document.name}"
+                    }
+                    if (error != null) scope.launch { snackbarHost.showSnackbar(error) }
+                },
+                modifier = contentModifier,
+            )
         }
+    }
+}
+
+@Composable
+private fun TitleRow(onOpenSettings: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("DocShelf", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+        IconButton(
+            onClick = onOpenSettings,
+            shapes = IconButtonDefaults.shapes(),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(),
+            modifier = Modifier.size(52.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
+        }
+    }
+}
+
+@Composable
+private fun ResultCount(state: HomeUiState) {
+    val count = state.countFor(state.selectedTab)
+    val noun = if (count == 1) "document" else "documents"
+    val text = if (state.activeQuery.isEmpty()) {
+        "$count $noun"
+    } else {
+        "$count ${if (count == 1) "result" else "results"} for “${state.activeQuery}”"
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+    )
+}
+
+@Composable
+private fun FirstScanContent(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ContainedLoadingIndicator(Modifier.size(72.dp))
+        Spacer(Modifier.height(20.dp))
+        Text(
+            "Looking for documents…",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun DocumentLists(
+    state: HomeUiState,
+    bottomPadding: Dp,
+    onRefresh: () -> Unit,
+    onOpen: (Document) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pullState = rememberPullToRefreshState()
+    val motion = MaterialTheme.motionScheme
+
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+        state = pullState,
+        indicator = {
+            PullToRefreshDefaults.LoadingIndicator(
+                state = pullState,
+                isRefreshing = state.isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        },
+    ) {
+        AnimatedContent(
+            targetState = state.selectedTab,
+            transitionSpec = {
+                val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                (slideInHorizontally(motion.defaultSpatialSpec()) { direction * it / 4 } + fadeIn(motion.defaultEffectsSpec()))
+                    .togetherWith(
+                        slideOutHorizontally(motion.defaultSpatialSpec()) { -direction * it / 4 } + fadeOut(motion.fastEffectsSpec()),
+                    )
+            },
+            label = "tabContent",
+        ) { tab ->
+            val documents = state.documentsFor(tab)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (documents.isEmpty()) {
+                    item(key = "empty") {
+                        TabEmptyState(tab, state.activeQuery, Modifier.fillParentMaxSize())
+                    }
+                } else {
+                    items(documents, key = { it.id }) { document ->
+                        DocumentCard(
+                            document = document,
+                            onClick = { onOpen(document) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabEmptyState(tab: DocTab, query: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.Center) {
+        if (query.isNotEmpty()) {
+            EmptyState(
+                icon = R.drawable.ic_search_off,
+                headline = "No results for “$query”",
+                supporting = if (tab == DocTab.All) {
+                    "No document names match your search."
+                } else {
+                    "No ${tab.title} files match. Try another tab or a different name."
+                },
+            )
+        } else {
+            val colors = docColors(tab.type)
+            EmptyState(
+                icon = tab.iconRes(),
+                headline = if (tab == DocTab.All) "No documents yet" else "No ${tab.title} files yet",
+                supporting = "Documents you download or save on this phone will show up here. Pull down to refresh.",
+                accent = colors.accent,
+                container = colors.container,
+            )
+        }
+    }
+}
+
+private enum class OpenResult { Opened, NoApp, Failed }
+
+/** Opens [document] in the system's default viewer app. */
+private fun Context.openDocument(document: Document): OpenResult {
+    val intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(document.uri, document.mimeType)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    return try {
+        startActivity(intent)
+        OpenResult.Opened
+    } catch (_: ActivityNotFoundException) {
+        OpenResult.NoApp
+    } catch (_: SecurityException) {
+        OpenResult.Failed
     }
 }
