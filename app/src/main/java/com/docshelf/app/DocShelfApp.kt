@@ -1,6 +1,7 @@
 package com.docshelf.app
 
 import android.app.Application
+import com.docshelf.app.data.DocumentRepository
 import com.docshelf.app.data.SettingsRepository
 import com.docshelf.app.domain.AppSettings
 import com.docshelf.app.haptics.HapticsManager
@@ -20,6 +21,8 @@ class DocShelfApp : Application() {
 
     lateinit var settingsRepository: SettingsRepository
         private set
+    lateinit var documentRepository: DocumentRepository
+        private set
     lateinit var haptics: HapticsManager
         private set
 
@@ -34,6 +37,7 @@ class DocShelfApp : Application() {
     override fun onCreate() {
         super.onCreate()
         settingsRepository = SettingsRepository(this)
+        documentRepository = DocumentRepository(this)
         haptics = HapticsManager(this)
         val initial = runBlocking { settingsRepository.current() }
         settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, initial)
