@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +38,8 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -234,7 +237,17 @@ private fun DocumentLists(
             label = "tabContent",
         ) { tab ->
             val documents = state.documentsFor(tab)
+            val listState = rememberLazyListState()
+            // After a sort change, bring the new first item into view (cards animate into place).
+            var lastSort by remember { mutableStateOf(state.sort) }
+            LaunchedEffect(state.sort) {
+                if (state.sort != lastSort) {
+                    lastSort = state.sort
+                    listState.animateScrollToItem(0)
+                }
+            }
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
