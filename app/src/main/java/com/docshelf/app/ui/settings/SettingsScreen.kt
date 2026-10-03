@@ -62,6 +62,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.docshelf.app.BuildConfig
 import com.docshelf.app.R
 import com.docshelf.app.domain.ThemeMode
+import com.docshelf.app.haptics.HapticsSource
 import com.docshelf.app.ui.components.MorphShape
 
 @Composable
@@ -103,6 +104,7 @@ fun SettingsScreen(
             item { SectionHeader("Feedback") }
             item {
                 HapticsSetting(
+                    source = viewModel.hapticsSource,
                     supported = viewModel.hapticsSupported,
                     checked = settings.hapticsEnabled && viewModel.hapticsSupported,
                     onCheckedChange = viewModel::setHapticsEnabled,
@@ -266,7 +268,12 @@ private fun ThemeOptionCard(
 }
 
 @Composable
-private fun HapticsSetting(supported: Boolean, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun HapticsSetting(
+    source: HapticsSource,
+    supported: Boolean,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -274,7 +281,14 @@ private fun HapticsSetting(supported: Boolean, checked: Boolean, onCheckedChange
         ListItem(
             headlineContent = { Text("Haptic feedback", style = MaterialTheme.typography.titleMedium) },
             supportingContent = {
-                Text(if (supported) "Crisp taps on supported motors" else "Not supported on this device")
+                Text(
+                    when (source) {
+                        HapticsSource.Primitives -> "Crisp taps using haptic primitives"
+                        HapticsSource.TunedEffects -> "Crisp taps using your phone's tuned tick and click effects"
+                        HapticsSource.Mixed -> "Crisp taps using haptic primitives and tuned effects"
+                        HapticsSource.None -> "Not supported on this device"
+                    },
+                )
             },
             trailingContent = {
                 Switch(

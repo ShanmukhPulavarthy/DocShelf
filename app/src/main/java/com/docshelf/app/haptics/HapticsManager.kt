@@ -9,16 +9,53 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.annotation.RequiresApi
 
+/** Which crisp mechanism this device gives us. */
+enum class HapticsSource {
+    /** Composition primitives (e.g. Pixel). */
+    Primitives,
+
+    /** Hardware-tuned predefined TICK/CLICK effects (e.g. Xiaomi/HyperOS, realme). */
+    TunedEffects,
+
+    /** Some cues use primitives, others tuned effects. */
+    Mixed,
+
+    /** Nothing crisp is available — haptics stay silent. */
+    None,
+}
+
 /**
  * Crisp, linear-motor style haptics only.
  *
- * Apps cannot pick a physical motor, so we use the capability check instead: haptics are
- * enabled only on API 30+ when the vibrator supports the CLICK, TICK and LOW_TICK
- * composition primitives (in practice this means a high-quality LRA / X-axis actuator).
- * If they are not supported we play NOTHING — there is deliberately no fallback to
- * one-shot / waveform / legacy vibration or Compose's LocalHapticFeedback.
+ * Apps cannot pick a physical motor, so each cue uses the best crisp mechanism the vibrator
+ * HAL reports, in this order:
+ *  1. its composition primitive (API 30+), if the HAL supports that primitive;
+ *  2. a close primitive substitute (LOW_TICK → soft TICK);
+ *  3. the predefined TICK/CLICK effect (API 29+), but ONLY when the HAL reports it as
+ *     explicitly supported (VIBRATION_EFFECT_SUPPORT_YES), i.e. a waveform tuned by the
+ *     manufacturer for its motor — never the framework's generic fallback.
+ * If none applies, the cue plays NOTHING. There is deliberately no use of one-shot /
+ * waveform / amplitude effects, legacy vibrate(), or Compose's LocalHapticFeedback.
  */
 class HapticsManager(context: Context) {
+
+    private enum class Cue(
+        val primitive: Int,
+        val scale: Float,
+        val substitute: Int?,
+        val substituteScale: Float,
+        val predefined: Int,
+    ) {
+        TabSwitch(PRIMITIVE_TICK, 0.5f, null, 0f, EFFECT_TICK),
+        SortToggle(PRIMITIVE_TICK, 0.6f, null, 0f, EFFECT_TICK),
+        CardOpen(PRIMITIVE_CLICK, 0.7f, null, 0f, EFFECT_CLICK),
+        RefreshThreshold(PRIMITIVE_LOW_TICK, 0.6f, PRIMITIVE_TICK, 0.35f, EFFECT_TICK),
+        ThemeSelect(PRIMITIVE_CLICK, 0.6f, null, 0f, EFFECT_CLICK),
+    }
+
+    private enum class Kind { Primitive, Predefined }
+
+    private class Resolved(val effect: VibrationEffect, val kind: Kind)
 
     private val vibrator: Vibrator? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -27,37 +64,62 @@ class HapticsManager(context: Context) {
             context.getSystemService(Vibrator::class.java)
         }
 
-    /** True when this device can play crisp primitive haptics. */
-    val isSupported: Boolean = checkSupport()
+    /** The effect to play for each cue, or null when the device has nothing crisp for it. */
+    private val effects: Map<Cue, Resolved?> = Cue.entries.associateWith(::resolve)
+
+    val source: HapticsSource = effects.values.filterNotNull().map { it.kind }.toSet().let { kinds ->
+        when {
+            kinds.isEmpty() -> HapticsSource.None
+            kinds.size > 1 -> HapticsSource.Mixed
+            Kind.Primitive in kinds -> HapticsSource.Primitives
+            else -> HapticsSource.TunedEffects
+        }
+    }
+
+    /** True when this device can play crisp haptics. */
+    val isSupported: Boolean get() = source != HapticsSource.None
 
     /** Mirrors the in-app "Haptic feedback" switch. */
     @Volatile
     var enabled: Boolean = true
 
-    fun tabSwitch() = play(PRIMITIVE_TICK, 0.5f)
-    fun sortToggle() = play(PRIMITIVE_TICK, 0.6f)
-    fun cardOpen() = play(PRIMITIVE_CLICK, 0.7f)
-    fun refreshThreshold() = play(PRIMITIVE_LOW_TICK, 0.6f)
-    fun themeSelect() = play(PRIMITIVE_CLICK, 0.6f)
+    fun tabSwitch() = play(Cue.TabSwitch)
+    fun sortToggle() = play(Cue.SortToggle)
+    fun cardOpen() = play(Cue.CardOpen)
+    fun refreshThreshold() = play(Cue.RefreshThreshold)
+    fun themeSelect() = play(Cue.ThemeSelect)
 
-    private fun checkSupport(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        val v = vibrator ?: return false
-        return v.hasVibrator() &&
-            v.areAllPrimitivesSupported(PRIMITIVE_CLICK, PRIMITIVE_TICK, PRIMITIVE_LOW_TICK)
-    }
-
-    private fun play(primitive: Int, scale: Float) {
-        if (!enabled || !isSupported || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        playComposition(primitive, scale)
+    private fun resolve(cue: Cue): Resolved? {
+        val v = vibrator?.takeIf { it.hasVibrator() } ?: return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            primitiveEffect(v, cue.primitive, cue.scale)?.let { return Resolved(it, Kind.Primitive) }
+            cue.substitute?.let { sub ->
+                primitiveEffect(v, sub, cue.substituteScale)?.let { return Resolved(it, Kind.Primitive) }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            tunedEffect(v, cue.predefined)?.let { return Resolved(it, Kind.Predefined) }
+        }
+        return null
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
-    private fun playComposition(primitive: Int, scale: Float) {
+    private fun primitiveEffect(v: Vibrator, primitive: Int, scale: Float): VibrationEffect? {
+        if (!v.areAllPrimitivesSupported(primitive)) return null
+        return VibrationEffect.startComposition().addPrimitive(primitive, scale).compose()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun tunedEffect(v: Vibrator, effectId: Int): VibrationEffect? {
+        val support = v.areEffectsSupported(effectId).firstOrNull()
+        if (support != Vibrator.VIBRATION_EFFECT_SUPPORT_YES) return null
+        return VibrationEffect.createPredefined(effectId)
+    }
+
+    private fun play(cue: Cue) {
+        if (!enabled) return
+        val effect = effects[cue]?.effect ?: return
         val v = vibrator ?: return
-        val effect = VibrationEffect.startComposition()
-            .addPrimitive(primitive, scale)
-            .compose()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Touch usage respects the system "touch feedback" setting.
             v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
@@ -67,12 +129,16 @@ class HapticsManager(context: Context) {
     }
 
     private companion object {
-        // Compile-time constants; only ever used after the API 30 check above.
+        // Compile-time constants; only ever used after the matching API checks above.
         @SuppressLint("InlinedApi")
         const val PRIMITIVE_CLICK = VibrationEffect.Composition.PRIMITIVE_CLICK
         @SuppressLint("InlinedApi")
         const val PRIMITIVE_TICK = VibrationEffect.Composition.PRIMITIVE_TICK
         @SuppressLint("InlinedApi")
         const val PRIMITIVE_LOW_TICK = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+        @SuppressLint("InlinedApi")
+        const val EFFECT_TICK = VibrationEffect.EFFECT_TICK
+        @SuppressLint("InlinedApi")
+        const val EFFECT_CLICK = VibrationEffect.EFFECT_CLICK
     }
 }

@@ -10,6 +10,7 @@ import com.docshelf.app.data.SettingsRepository
 import com.docshelf.app.domain.AppSettings
 import com.docshelf.app.domain.ThemeMode
 import com.docshelf.app.haptics.HapticsManager
+import com.docshelf.app.haptics.HapticsSource
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -20,6 +21,7 @@ class SettingsViewModel(
 ) : ViewModel() {
 
     val hapticsSupported: Boolean = haptics.isSupported
+    val hapticsSource: HapticsSource = haptics.source
 
     fun selectTheme(mode: ThemeMode) {
         if (mode == settings.value.themeMode) return
