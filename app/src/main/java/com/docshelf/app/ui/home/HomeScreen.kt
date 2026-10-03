@@ -35,9 +35,12 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +59,8 @@ import com.docshelf.app.ui.permission.PermissionContent
 import com.docshelf.app.ui.permission.rememberStorageAccessState
 import com.docshelf.app.ui.theme.docColors
 import com.docshelf.app.ui.theme.iconRes
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 @Composable
@@ -114,8 +119,10 @@ fun HomeScreen(
                 state = state,
                 bottomPadding = padding.calculateBottomPadding(),
                 onRefresh = { viewModel.refresh(fromPull = true) },
+                onRefreshThreshold = viewModel::onRefreshThresholdReached,
                 onOpen = { document ->
                     focusManager.clearFocus()
+                    viewModel.onOpenDocument()
                     val error = when (context.openDocument(document)) {
                         OpenResult.Opened -> null
                         OpenResult.NoApp -> "No app found to open .${document.extension} files"
@@ -186,11 +193,21 @@ private fun DocumentLists(
     state: HomeUiState,
     bottomPadding: Dp,
     onRefresh: () -> Unit,
+    onRefreshThreshold: () -> Unit,
     onOpen: (Document) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pullState = rememberPullToRefreshState()
     val motion = MaterialTheme.motionScheme
+    val isRefreshing by rememberUpdatedState(state.isRefreshing)
+
+    // One low tick when the pull crosses the "release to refresh" point.
+    LaunchedEffect(pullState) {
+        snapshotFlow { pullState.distanceFraction >= 1f }
+            .distinctUntilChanged()
+            .filter { it && !isRefreshing }
+            .collect { onRefreshThreshold() }
+    }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,

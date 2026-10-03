@@ -28,6 +28,11 @@ class SettingsViewModel(
     }
 
     fun setHapticsEnabled(enabled: Boolean) {
+        if (enabled) {
+            // Give an immediate sample of the feel when switching haptics on.
+            haptics.enabled = true
+            haptics.themeSelect()
+        }
         viewModelScope.launch { repository.setHapticsEnabled(enabled) }
     }
 

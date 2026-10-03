@@ -113,8 +113,15 @@ class HomeViewModel(
 
     fun selectTab(tab: DocTab) {
         if (tab == selectedTab.value) return
+        haptics.tabSwitch()
         selectedTab.value = tab
     }
+
+    /** Called right before a document is handed to a viewer app. */
+    fun onOpenDocument() = haptics.cardOpen()
+
+    /** The pull-to-refresh gesture just crossed the point where releasing will refresh. */
+    fun onRefreshThresholdReached() = haptics.refreshThreshold()
 
     fun onQueryChange(text: String) {
         _query.value = text
@@ -125,6 +132,7 @@ class HomeViewModel(
     }
 
     fun selectSort(field: SortField) {
+        haptics.sortToggle()
         val next = settings.value.sort.select(field)
         viewModelScope.launch { settingsRepository.setSort(next) }
     }

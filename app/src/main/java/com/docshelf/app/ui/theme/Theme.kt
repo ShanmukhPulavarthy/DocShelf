@@ -16,8 +16,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.docshelf.app.domain.ThemeMode
 
 /** Whether the app is currently drawn dark (after applying the user's theme choice). */
@@ -60,7 +63,13 @@ fun DocShelfTheme(
         shapes = AppShapes,
         typography = AppTypography,
     ) {
-        CompositionLocalProvider(LocalDarkTheme provides darkTheme, content = content)
+        CompositionLocalProvider(
+            LocalDarkTheme provides darkTheme,
+            // Silence Compose's built-in haptics (e.g. text-selection long press): DocShelf
+            // only ever plays crisp primitives through HapticsManager.
+            LocalHapticFeedback provides NoHapticFeedback,
+            content = content,
+        )
     }
 }
 
@@ -110,4 +119,8 @@ private fun animateColorScheme(target: ColorScheme): ColorScheme {
         surfaceContainerLow = target.surfaceContainerLow.animate(),
         surfaceContainerLowest = target.surfaceContainerLowest.animate(),
     )
+}
+
+private object NoHapticFeedback : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
 }
