@@ -67,6 +67,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -157,7 +164,56 @@ fun FoldersContent(
     onFolderLongPress: (Folder) -> Unit,
     onApprove: (FolderSuggestion) -> Unit,
     onDismiss: (FolderSuggestion) -> Unit,
+    onDragStart: () -> Unit,
+    onDragSwap: () -> Unit,
+    onReorder: (List<String>) -> Unit,
 ) {
+    // Local order while dragging; the saved order comes back through state.folders.
+    var working by remember { mutableStateOf(state.folders) }
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragDistance by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(state.folders) { if (dragId == null) working = state.folders }
+    // Reordering a filtered list would be confusing, so it is only allowed without a search.
+    val canReorder = state.activeQuery.isEmpty()
+    val slop = with(LocalDensity.current) { 12.dp.toPx() }
+
+    fun onDrag(id: String, amount: Offset) {
+        dragOffset += amount
+        dragDistance += amount.getDistance()
+        val items = gridState.layoutInfo.visibleItemsInfo
+        val current = items.firstOrNull { it.key == id } ?: return
+        val center = Offset(current.offset.x.toFloat(), current.offset.y.toFloat()) +
+            Offset(current.size.width / 2f, current.size.height / 2f) + dragOffset
+        val target = items.firstOrNull { info ->
+            info.key != id && working.any { it.folder.id == info.key } &&
+                center.x in info.offset.x.toFloat()..(info.offset.x + info.size.width).toFloat() &&
+                center.y in info.offset.y.toFloat()..(info.offset.y + info.size.height).toFloat()
+        } ?: return
+        val from = working.indexOfFirst { it.folder.id == id }
+        val to = working.indexOfFirst { it.folder.id == target.key }
+        if (from < 0 || to < 0) return
+        working = working.toMutableList().apply { add(to, removeAt(from)) }
+        // The card now lives where the target was; keep it under the finger.
+        dragOffset += Offset(
+            (current.offset.x - target.offset.x).toFloat(),
+            (current.offset.y - target.offset.y).toFloat(),
+        )
+        onDragSwap()
+    }
+
+    fun endDrag(folder: Folder) {
+        val moved = dragDistance > slop
+        dragId = null
+        dragOffset = Offset.Zero
+        dragDistance = 0f
+        if (!moved) {
+            onFolderLongPress(folder) // held without moving: folder options
+        } else if (working.map { it.folder.id } != state.folders.map { it.folder.id }) {
+            onReorder(working.map { it.folder.id })
+        }
+    }
+
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 160.dp),
         state = gridState,
@@ -166,10 +222,7 @@ fun FoldersContent(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(state.suggestions, key = { "sg-${it.keyword.lowercase()}" }, span = { GridItemSpan(maxLineSpan) }) {
-            SuggestionCard(it, { onApprove(it) }, { onDismiss(it) }, Modifier.animateItem())
-        }
-        if (state.folders.isEmpty()) {
+        if (working.isEmpty()) {
             item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.padding(top = 32.dp)) {
                     EmptyState(
@@ -180,9 +233,51 @@ fun FoldersContent(
                 }
             }
         } else {
-            items(state.folders, key = { it.folder.id }) { entry ->
-                FolderCard(entry, { onOpenFolder(entry.folder) }, { onFolderLongPress(entry.folder) }, Modifier.animateItem())
+            items(working, key = { it.folder.id }) { entry ->
+                val id = entry.folder.id
+                val isDragged = id == dragId
+                val lift by animateFloatAsState(if (isDragged) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "folderLift")
+                FolderCard(
+                    entry = entry,
+                    onClick = { onOpenFolder(entry.folder) },
+                    modifier = Modifier
+                        .then(if (isDragged) Modifier else Modifier.animateItem())
+                        .zIndex(if (isDragged) 1f else 0f)
+                        .graphicsLayer {
+                            translationX = if (isDragged) dragOffset.x else 0f
+                            translationY = if (isDragged) dragOffset.y else 0f
+                            scaleX = 1f + 0.06f * lift
+                            scaleY = 1f + 0.06f * lift
+                            shadowElevation = 12.dp.toPx() * lift
+                            shape = RoundedCornerShape(24.dp)
+                        }
+                        .pointerInput(id, canReorder) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    dragId = id
+                                    dragOffset = Offset.Zero
+                                    dragDistance = 0f
+                                    onDragStart()
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    if (canReorder) onDrag(id, amount) else dragDistance += amount.getDistance()
+                                },
+                                onDragEnd = { endDrag(entry.folder) },
+                                onDragCancel = { endDrag(entry.folder) },
+                            )
+                        },
+                )
             }
+        }
+        // Suggestions sit below your own folders.
+        if (state.suggestions.isNotEmpty()) {
+            item(key = "sg-header", span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.animateItem()) { SectionHeader(R.drawable.ic_label, "Suggested folders", null) }
+            }
+        }
+        items(state.suggestions, key = { "sg-${it.keyword}" }, span = { GridItemSpan(maxLineSpan) }) {
+            SuggestionCard(it, { onApprove(it) }, { onDismiss(it) }, Modifier.animateItem())
         }
     }
 }
@@ -235,7 +330,7 @@ private fun SuggestionCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FolderCard(entry: FolderEntry, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun FolderCard(entry: FolderEntry, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val folder = entry.folder
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -253,9 +348,11 @@ private fun FolderCard(entry: FolderEntry, onClick: () -> Unit, onLongClick: () 
             .combinedClickable(
                 interactionSource = interaction,
                 indication = ripple(),
-                onLongClickLabel = "Folder options",
+                onLongClickLabel = "Folder options, or drag to reorder",
                 onClick = onClick,
-                onLongClick = onLongClick,
+                // Press-and-hold is handled by the drag detector (menu if you don't move).
+                // Declared so that releasing after a hold is not treated as a tap.
+                onLongClick = {},
             ),
         shape = shape,
     ) {
@@ -452,7 +549,7 @@ fun FolderEditorSheet(
                     Text(
                         when {
                             parsed.isEmpty() -> "Leave empty for a normal folder you fill by hand."
-                            else -> "Smart folder · $matches ${if (matches == 1) "file matches" else "files match"} now, new ones join automatically."
+                            else -> "Smart folder · $matches ${if (matches == 1) "file matches" else "files match"} now (upper/lower case must match). New ones join automatically."
                         },
                     )
                 },

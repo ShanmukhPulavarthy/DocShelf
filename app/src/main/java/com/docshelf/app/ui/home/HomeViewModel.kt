@@ -320,6 +320,13 @@ class HomeViewModel(
 
     fun onFabClick() = haptics.menuAction()
 
+    fun onFolderDragStart() = haptics.longPress()
+    fun onFolderDragSwap() = haptics.tabSwitch()
+    fun reorderFolders(ids: List<String>) {
+        haptics.confirm()
+        shelf.reorderFolders(ids)
+    }
+
     /** Every folder with its documents, ignoring the search (for "Add to folder"). */
     fun allFolders(): List<FolderEntry> {
         val all = documents.value.orEmpty()

@@ -247,12 +247,12 @@ fun HomeScreen(
                     onOpen = onOpen,
                     onLongPress = onLongPress,
                     onOpenFolder = viewModel::openFolder,
-                    onFolderLongPress = {
-                        viewModel.onLongPress()
-                        folderSheetFor = it
-                    },
+                    onFolderLongPress = { folderSheetFor = it },
                     onApproveSuggestion = viewModel::approveSuggestion,
                     onDismissSuggestion = viewModel::dismissSuggestion,
+                    onFolderDragStart = viewModel::onFolderDragStart,
+                    onFolderDragSwap = viewModel::onFolderDragSwap,
+                    onReorderFolders = viewModel::reorderFolders,
                     modifier = contentModifier,
                 )
             }
@@ -464,6 +464,9 @@ private fun TabContent(
     onFolderLongPress: (Folder) -> Unit,
     onApproveSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
     onDismissSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
+    onFolderDragStart: () -> Unit,
+    onFolderDragSwap: () -> Unit,
+    onReorderFolders: (List<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pullState = rememberPullToRefreshState()
@@ -524,6 +527,9 @@ private fun TabContent(
                         onFolderLongPress = onFolderLongPress,
                         onApprove = onApproveSuggestion,
                         onDismiss = onDismissSuggestion,
+                        onDragStart = onFolderDragStart,
+                        onDragSwap = onFolderDragSwap,
+                        onReorder = onReorderFolders,
                     )
                 }
                 else -> DocumentList(state, tab, pageInfo, bottomPadding, onOpen, onLongPress)

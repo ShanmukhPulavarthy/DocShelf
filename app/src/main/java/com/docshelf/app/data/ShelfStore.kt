@@ -39,6 +39,13 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
         d.copy(folders = d.folders.map { if (it.id == id) it.copy(name = name.trim(), keywords = keywords) else it })
     }
 
+    /** New folder order from a drag in the Folders tab. Unknown ids are ignored. */
+    fun reorderFolders(orderedIds: List<String>) = change { d ->
+        val byId = d.folders.associateBy { it.id }
+        val moved = orderedIds.mapNotNull { byId[it] }
+        d.copy(folders = moved + d.folders.filterNot { it.id in orderedIds })
+    }
+
     fun deleteFolder(id: String) = change { d -> d.copy(folders = d.folders.filterNot { it.id == id }) }
 
     fun setInFolder(folderId: String, docId: Long, inFolder: Boolean) = change { d ->
@@ -59,7 +66,7 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
     }
 
     fun dismissSuggestion(keyword: String) = change { d ->
-        d.copy(dismissedSuggestions = d.dismissedSuggestions + keyword.lowercase())
+        d.copy(dismissedSuggestions = d.dismissedSuggestions + keyword)
     }
 
     /** Applies [transform] now and saves in the background. */
