@@ -27,4 +27,6 @@ data class AppSettings(
     val hapticsEnabled: Boolean = true,
     /** Top tabs in the user's order (press-and-hold a tab and drag to change it). */
     val tabOrder: List<DocTab> = DocTab.entries,
+    /** About → "Made by" name font: false = Camphiont, true = Phantasmagoria (easter egg). */
+    val altSignature: Boolean = false,
 )

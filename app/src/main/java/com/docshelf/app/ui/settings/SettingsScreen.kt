@@ -79,7 +79,13 @@ fun SettingsScreen(
             LargeFlexibleTopAppBar(
                 title = { Text("Settings") },
                 navigationIcon = {
-                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(
+                        onClick = {
+                            viewModel.onBack()
+                            onBack()
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
                         Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
                     }
                 },
@@ -112,6 +118,13 @@ fun SettingsScreen(
             }
             item { SectionHeader("About") }
             item { AboutCard() }
+            item {
+                MadeByCard(
+                    alternate = settings.altSignature,
+                    onTap = viewModel::onSignatureTap,
+                    onUnlocked = viewModel::onSignatureUnlocked,
+                )
+            }
         }
     }
 }

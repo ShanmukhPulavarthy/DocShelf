@@ -3,6 +3,8 @@ package com.docshelf.app.haptics
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -54,6 +56,7 @@ class HapticsManager(context: Context) {
         LongPress(PRIMITIVE_CLICK, 0.9f, null, 0f, EFFECT_HEAVY_CLICK),
         MenuAction(PRIMITIVE_TICK, 0.7f, null, 0f, EFFECT_TICK),
         Confirm(PRIMITIVE_CLICK, 1f, null, 0f, EFFECT_HEAVY_CLICK),
+        LightTap(PRIMITIVE_TICK, 0.35f, null, 0f, EFFECT_TICK),
     }
 
     private enum class Kind { Primitive, Predefined }
@@ -91,6 +94,52 @@ class HapticsManager(context: Context) {
     fun cardOpen() = play(Cue.CardOpen)
     fun refreshThreshold() = play(Cue.RefreshThreshold)
     fun themeSelect() = play(Cue.ThemeSelect)
+
+    /** Very light tick (each tap on the name in About). */
+    fun lightTap() = play(Cue.LightTap)
+
+    /**
+     * Easter-egg "ta-da": three rising ticks, then a strong click.
+     * Primitives when the phone has them (one composed effect), otherwise the same rhythm with the
+     * phone's own tuned TICK / CLICK / HEAVY_CLICK effects. Still no one-shot or waveform buzz.
+     */
+    fun celebrate() {
+        if (!enabled) return
+        val v = vibrator ?: return
+        celebration?.let { return vibrate(v, it) }
+        celebrationSteps?.forEach { (delayMs, effect) ->
+            if (delayMs == 0L) vibrate(v, effect) else mainHandler.postDelayed({ if (enabled) vibrate(v, effect) }, delayMs)
+        }
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val celebration: VibrationEffect? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) composedCelebration() else null
+
+    private val celebrationSteps: List<Pair<Long, VibrationEffect>>? =
+        if (celebration == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) tunedCelebration() else null
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun composedCelebration(): VibrationEffect? {
+        val v = vibrator?.takeIf { it.hasVibrator() } ?: return null
+        if (!v.areAllPrimitivesSupported(PRIMITIVE_TICK, PRIMITIVE_CLICK)) return null
+        return VibrationEffect.startComposition()
+            .addPrimitive(PRIMITIVE_TICK, 0.4f)
+            .addPrimitive(PRIMITIVE_TICK, 0.6f, 60)
+            .addPrimitive(PRIMITIVE_TICK, 0.8f, 60)
+            .addPrimitive(PRIMITIVE_CLICK, 1f, 90)
+            .compose()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun tunedCelebration(): List<Pair<Long, VibrationEffect>>? {
+        val v = vibrator?.takeIf { it.hasVibrator() } ?: return null
+        val tick = tunedEffect(v, EFFECT_TICK) ?: return null
+        val click = tunedEffect(v, EFFECT_CLICK) ?: tick
+        val heavy = tunedEffect(v, EFFECT_HEAVY_CLICK) ?: click
+        return listOf(0L to tick, 90L to tick, 180L to click, 330L to heavy)
+    }
 
     /** Press-and-hold opened a menu (document actions, tab drag). */
     fun longPress() = play(Cue.LongPress)
@@ -133,6 +182,10 @@ class HapticsManager(context: Context) {
         if (!enabled) return
         val effect = effects[cue]?.effect ?: return
         val v = vibrator ?: return
+        vibrate(v, effect)
+    }
+
+    private fun vibrate(v: Vibrator, effect: VibrationEffect) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Touch usage respects the system "touch feedback" setting.
             v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))

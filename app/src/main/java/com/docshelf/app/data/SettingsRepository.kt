@@ -39,6 +39,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setHapticsEnabled(enabled: Boolean) = store.edit { it[HAPTICS] = enabled }
 
+    suspend fun setAltSignature(alt: Boolean) = store.edit { it[ALT_SIGNATURE] = alt }
+
     suspend fun setTabOrder(order: List<DocTab>) = store.edit { it[TAB_ORDER] = order.joinToString(",") { t -> t.name } }
 
     /** Saved order; tabs added in newer versions are appended at the end. */
@@ -59,6 +61,7 @@ class SettingsRepository(context: Context) {
             },
             hapticsEnabled = this[HAPTICS] ?: defaults.hapticsEnabled,
             tabOrder = parseTabOrder(this[TAB_ORDER]),
+            altSignature = this[ALT_SIGNATURE] ?: false,
         )
     }
 
@@ -71,5 +74,6 @@ class SettingsRepository(context: Context) {
         val SORT_ASCENDING = booleanPreferencesKey("sort_ascending")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
         val TAB_ORDER = stringPreferencesKey("tab_order")
+        val ALT_SIGNATURE = booleanPreferencesKey("alt_signature")
     }
 }

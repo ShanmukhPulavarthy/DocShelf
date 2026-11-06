@@ -1,7 +1,5 @@
 <resources>
     <color name="window_light">#FFFCF8FF</color>
     <color name="window_dark">#FF131218</color>
-    <color name="launcher_background">#FF5B3FD6</color>
-    <color name="launcher_foreground">#FFFFFFFF</color>
-    <color name="launcher_accent">#FFFFD54F</color>
+    <color name="launcher_background">#FFFFFFFF</color>
 </resources>

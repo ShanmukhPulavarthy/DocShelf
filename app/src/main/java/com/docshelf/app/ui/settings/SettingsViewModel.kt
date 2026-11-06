@@ -11,6 +11,7 @@ import com.docshelf.app.domain.AppSettings
 import com.docshelf.app.domain.ThemeMode
 import com.docshelf.app.haptics.HapticsManager
 import com.docshelf.app.haptics.HapticsSource
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -24,21 +25,42 @@ class SettingsViewModel(
     val hapticsSource: HapticsSource = haptics.source
 
     fun selectTheme(mode: ThemeMode) {
-        if (mode == settings.value.themeMode) return
         haptics.themeSelect()
-        viewModelScope.launch { repository.setThemeMode(mode) }
+        if (mode == settings.value.themeMode) return
+        viewModelScope.launch {
+            // Let the click finish before the theme switch reconfigures the window
+            // (on some phones the configuration change cut the vibration short).
+            delay(THEME_SWITCH_DELAY_MS)
+            repository.setThemeMode(mode)
+        }
     }
 
     fun setHapticsEnabled(enabled: Boolean) {
         if (enabled) {
             // Give an immediate sample of the feel when switching haptics on.
             haptics.enabled = true
-            haptics.themeSelect()
+            haptics.confirm()
+        } else {
+            // A last light tick so turning it off is felt too.
+            haptics.menuAction()
         }
         viewModelScope.launch { repository.setHapticsEnabled(enabled) }
     }
 
+    fun onBack() = haptics.menuAction()
+
+    /** One tap on the name in About. */
+    fun onSignatureTap() = haptics.lightTap()
+
+    /** The 8th tap: swap the name font, play the "ta-da" haptic. */
+    fun onSignatureUnlocked() {
+        haptics.celebrate()
+        viewModelScope.launch { repository.setAltSignature(!settings.value.altSignature) }
+    }
+
     companion object {
+        private const val THEME_SWITCH_DELAY_MS = 80L
+
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as DocShelfApp
