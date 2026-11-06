@@ -1,18 +1,21 @@
 package com.docshelf.app.ui.home
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,16 +27,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -42,13 +49,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -61,6 +72,7 @@ import com.docshelf.app.R
 import com.docshelf.app.data.PageInfo
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.Document
+import com.docshelf.app.domain.Folder
 import com.docshelf.app.ui.components.EmptyState
 import com.docshelf.app.ui.permission.PermissionContent
 import com.docshelf.app.ui.permission.rememberStorageAccessState
@@ -69,6 +81,14 @@ import com.docshelf.app.ui.theme.iconRes
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+
+/** What the create/edit folder sheet is doing. */
+private sealed interface FolderForm {
+    /** "+" button, or "New folder" from Add to folder ([addDocument] goes straight in). */
+    data class Create(val addDocument: Document? = null) : FolderForm
+
+    data class Edit(val folder: Folder) : FolderForm
+}
 
 @Composable
 fun HomeScreen(
@@ -84,11 +104,26 @@ fun HomeScreen(
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    // Press-and-hold menu and its dialogs.
+    // Press-and-hold menus, sheets and dialogs.
     var sheetFor by remember { mutableStateOf<Document?>(null) }
     var renameFor by remember { mutableStateOf<Document?>(null) }
     var deleteFor by remember { mutableStateOf<Document?>(null) }
     var infoFor by remember { mutableStateOf<Document?>(null) }
+    var addToFolderFor by remember { mutableStateOf<Document?>(null) }
+    var folderForm by remember { mutableStateOf<FolderForm?>(null) }
+    var folderSheetFor by remember { mutableStateOf<Folder?>(null) }
+    var deleteFolderFor by remember { mutableStateOf<Folder?>(null) }
+
+    // The "+" button shrinks to an icon while scrolling down and grows back when scrolling up.
+    var fabExpanded by remember { mutableStateOf(true) }
+    val fabScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -4f) fabExpanded = false else if (available.y > 4f) fabExpanded = true
+                return Offset.Zero
+            }
+        }
+    }
 
     // Android's own confirmation dialog (only when a direct trash/restore isn't allowed).
     var consentMessage by remember { mutableStateOf("") }
@@ -103,6 +138,17 @@ fun HomeScreen(
             OpenResult.Failed -> "Couldn't open ${document.name}"
         }
         if (error != null) scope.launch { snackbarHost.showSnackbar(error) }
+    }
+
+    val onOpen: (Document) -> Unit = { document ->
+        focusManager.clearFocus()
+        viewModel.onOpenDocument(document)
+        showResult(context.openDocument(document), document)
+    }
+    val onLongPress: (Document) -> Unit = { document ->
+        focusManager.clearFocus()
+        viewModel.onLongPress()
+        sheetFor = document
     }
 
     LaunchedEffect(viewModel) {
@@ -131,79 +177,196 @@ fun HomeScreen(
         onPauseOrDispose { }
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHost) },
-        topBar = {
-            Column(Modifier.statusBarsPadding()) {
-                if (access.isGranted) {
-                    SearchRow(
-                        query = query,
-                        placeholder = if (state.selectedTab == DocTab.All) {
-                            "Search all documents"
-                        } else {
-                            "Search ${state.selectedTab.title} files"
+    val showMain = access.isGranted && !state.isLoading
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.nestedScroll(fabScroll),
+            snackbarHost = { if (state.openFolder == null) SnackbarHost(snackbarHost) },
+            floatingActionButton = {
+                AnimatedVisibility(
+                    visible = showMain,
+                    enter = scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
+                    exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
+                ) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            viewModel.onFabClick()
+                            folderForm = FolderForm.Create()
                         },
-                        onQueryChange = viewModel::onQueryChange,
-                        onClear = viewModel::clearQuery,
-                        onOpenSettings = onOpenSettings,
+                        expanded = fabExpanded,
+                        icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                        text = { Text("New folder") },
                     )
-                    DocTabRow(
-                        order = state.tabOrder,
-                        selected = state.selectedTab,
-                        countFor = state::countFor,
-                        onSelect = viewModel::selectTab,
-                        onDragStart = viewModel::onTabDragStart,
-                        onDragSwap = viewModel::onTabDragSwap,
-                        onDrop = viewModel::onTabDrop,
+                }
+            },
+            topBar = {
+                Column(Modifier.statusBarsPadding()) {
+                    if (access.isGranted) {
+                        SearchRow(
+                            query = query,
+                            placeholder = when (state.selectedTab) {
+                                DocTab.All -> "Search all documents"
+                                DocTab.Starred -> "Search starred files"
+                                DocTab.Folders -> "Search folders"
+                                else -> "Search ${state.selectedTab.title} files"
+                            },
+                            onQueryChange = viewModel::onQueryChange,
+                            onClear = viewModel::clearQuery,
+                            onOpenSettings = onOpenSettings,
+                        )
+                        DocTabRow(
+                            order = state.tabOrder,
+                            selected = state.selectedTab,
+                            countFor = state::countFor,
+                            onSelect = viewModel::selectTab,
+                            onDragStart = viewModel::onTabDragStart,
+                            onDragSwap = viewModel::onTabDragSwap,
+                            onDrop = viewModel::onTabDrop,
+                        )
+                        if (state.selectedTab != DocTab.Folders) {
+                            SortButtonGroup(sort = state.sort, onSelect = viewModel::selectSort)
+                        }
+                        if (!state.isLoading) ResultCount(state)
+                    } else {
+                        TitleRow(onOpenSettings)
+                    }
+                }
+            },
+        ) { padding ->
+            val contentModifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())
+            when {
+                !access.isGranted -> PermissionContent(access.status, access::request, contentModifier)
+                state.isLoading -> FirstScanContent(contentModifier)
+                else -> TabContent(
+                    state = state,
+                    pageInfo = pageInfo,
+                    bottomPadding = padding.calculateBottomPadding(),
+                    onRefresh = { viewModel.refresh(fromPull = true) },
+                    onRefreshThreshold = viewModel::onRefreshThresholdReached,
+                    onOpen = onOpen,
+                    onLongPress = onLongPress,
+                    onOpenFolder = viewModel::openFolder,
+                    onFolderLongPress = {
+                        viewModel.onLongPress()
+                        folderSheetFor = it
+                    },
+                    onApproveSuggestion = viewModel::approveSuggestion,
+                    onDismissSuggestion = viewModel::dismissSuggestion,
+                    modifier = contentModifier,
+                )
+            }
+        }
+
+        // One folder, full screen, sliding in over the tabs.
+        val openFolder = state.openFolder
+        BackHandler(enabled = openFolder != null) { viewModel.closeFolder() }
+        val motion = MaterialTheme.motionScheme
+        AnimatedContent(
+            targetState = openFolder?.folder?.id,
+            transitionSpec = {
+                (slideInHorizontally(motion.defaultSpatialSpec()) { it / 3 } + fadeIn(motion.defaultEffectsSpec()))
+                    .togetherWith(slideOutHorizontally(motion.defaultSpatialSpec()) { it / 3 } + fadeOut(motion.fastEffectsSpec()))
+            },
+            label = "folder",
+        ) { id ->
+            val entry = state.folders.firstOrNull { it.folder.id == id } ?: state.openFolder?.takeIf { it.folder.id == id }
+            if (id != null && entry != null) {
+                Box(Modifier.fillMaxSize()) {
+                    FolderDetail(
+                        entry = entry,
+                        pageInfo = pageInfo,
+                        onBack = viewModel::closeFolder,
+                        onEdit = { folderForm = FolderForm.Edit(entry.folder) },
+                        onDelete = { deleteFolderFor = entry.folder },
+                        onOpen = onOpen,
+                        onLongPress = onLongPress,
                     )
-                    SortButtonGroup(sort = state.sort, onSelect = viewModel::selectSort)
-                    if (!state.isLoading) ResultCount(state)
-                } else {
-                    TitleRow(onOpenSettings)
+                    SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                 }
             }
-        },
-    ) { padding ->
-        val contentModifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())
-        when {
-            !access.isGranted -> PermissionContent(access.status, access::request, contentModifier)
-            state.isLoading -> FirstScanContent(contentModifier)
-            else -> DocumentLists(
-                state = state,
-                pageInfo = pageInfo,
-                bottomPadding = padding.calculateBottomPadding(),
-                onRefresh = { viewModel.refresh(fromPull = true) },
-                onRefreshThreshold = viewModel::onRefreshThresholdReached,
-                onOpen = { document ->
-                    focusManager.clearFocus()
-                    viewModel.onOpenDocument()
-                    showResult(context.openDocument(document), document)
-                },
-                onLongPress = { document ->
-                    focusManager.clearFocus()
-                    viewModel.onLongPress()
-                    sheetFor = document
-                },
-                modifier = contentModifier,
-            )
         }
     }
 
     sheetFor?.let { document ->
+        val inFolder = state.openFolder?.folder
         DocumentActionsSheet(
             document = document,
+            isStarred = document.id in state.starredIds,
+            canRemoveFromFolder = inFolder != null && document.id in inFolder.docIds,
             onDismiss = { sheetFor = null },
             onAction = { action ->
                 sheetFor = null
                 viewModel.onMenuAction()
                 when (action) {
+                    DocumentAction.Star, DocumentAction.Unstar -> viewModel.toggleStar(document)
                     DocumentAction.OpenWith -> showResult(context.openDocumentWith(document), document)
                     DocumentAction.Share -> showResult(context.shareDocument(document), document)
+                    DocumentAction.AddToFolder -> addToFolderFor = document
+                    DocumentAction.RemoveFromFolder -> inFolder?.let { viewModel.setInFolder(it, document, false) }
                     DocumentAction.Rename -> renameFor = document
                     DocumentAction.Info -> infoFor = document
                     DocumentAction.Delete -> deleteFor = document
                 }
             },
+        )
+    }
+    addToFolderFor?.let { document ->
+        // Read the folders without the search filter, so every folder is listed.
+        AddToFolderSheet(
+            document = document,
+            folders = viewModel.allFolders(),
+            onToggle = { folder, add -> viewModel.setInFolder(folder, document, add) },
+            onNewFolder = {
+                addToFolderFor = null
+                folderForm = FolderForm.Create(addDocument = document)
+            },
+            onDismiss = { addToFolderFor = null },
+        )
+    }
+    folderForm?.let { form ->
+        FolderEditorSheet(
+            editing = (form as? FolderForm.Edit)?.folder,
+            addingDocument = (form as? FolderForm.Create)?.addDocument,
+            countMatches = viewModel::countMatches,
+            onSave = { name, keywords ->
+                folderForm = null
+                when (form) {
+                    is FolderForm.Create -> viewModel.createFolder(name, keywords, form.addDocument)
+                    is FolderForm.Edit -> viewModel.updateFolder(form.folder, name, keywords)
+                }
+            },
+            onDismiss = { folderForm = null },
+        )
+    }
+    folderSheetFor?.let { folder ->
+        FolderActionsSheet(
+            folder = folder,
+            onOpen = {
+                folderSheetFor = null
+                viewModel.openFolder(folder)
+            },
+            onEdit = {
+                folderSheetFor = null
+                viewModel.onMenuAction()
+                folderForm = FolderForm.Edit(folder)
+            },
+            onDelete = {
+                folderSheetFor = null
+                viewModel.onMenuAction()
+                deleteFolderFor = folder
+            },
+            onDismiss = { folderSheetFor = null },
+        )
+    }
+    deleteFolderFor?.let { folder ->
+        DeleteFolderDialog(
+            folder = folder,
+            onConfirm = {
+                deleteFolderFor = null
+                viewModel.deleteFolder(folder)
+            },
+            onDismiss = { deleteFolderFor = null },
         )
     }
     renameFor?.let { document ->
@@ -254,11 +417,14 @@ private fun TitleRow(onOpenSettings: () -> Unit) {
 @Composable
 private fun ResultCount(state: HomeUiState) {
     val count = state.countFor(state.selectedTab)
-    val noun = if (count == 1) "document" else "documents"
-    val text = if (state.activeQuery.isEmpty()) {
-        "$count $noun"
-    } else {
-        "$count ${if (count == 1) "result" else "results"} for “${state.activeQuery}”"
+    val noun = when (state.selectedTab) {
+        DocTab.Folders -> if (count == 1) "folder" else "folders"
+        else -> if (count == 1) "document" else "documents"
+    }
+    val text = when {
+        state.selectedTab == DocTab.Starred && state.activeQuery.isEmpty() -> "$count starred"
+        state.activeQuery.isEmpty() -> "$count $noun"
+        else -> "$count ${if (count == 1) "result" else "results"} for “${state.activeQuery}”"
     }
     Text(
         text = text,
@@ -286,7 +452,7 @@ private fun FirstScanContent(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DocumentLists(
+private fun TabContent(
     state: HomeUiState,
     pageInfo: Map<Long, PageInfo>,
     bottomPadding: Dp,
@@ -294,6 +460,10 @@ private fun DocumentLists(
     onRefreshThreshold: () -> Unit,
     onOpen: (Document) -> Unit,
     onLongPress: (Document) -> Unit,
+    onOpenFolder: (Folder) -> Unit,
+    onFolderLongPress: (Folder) -> Unit,
+    onApproveSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
+    onDismissSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pullState = rememberPullToRefreshState()
@@ -333,41 +503,78 @@ private fun DocumentLists(
             },
             label = "tabContent",
         ) { tab ->
-            val documents = state.documentsFor(tab)
-            val listState = rememberLazyListState()
-            // After a sort change, bring the new first item into view (cards animate into place).
-            var lastSort by remember { mutableStateOf(state.sort) }
-            LaunchedEffect(state.sort) {
-                if (state.sort != lastSort) {
-                    lastSort = state.sort
-                    listState.animateScrollToItem(0)
-                }
-            }
-            // Tapping the open tab again scrolls back to the top.
-            LaunchedEffect(state.scrollToTopRequest) {
-                if (state.scrollToTopRequest > 0 && tab == state.selectedTab) listState.animateScrollToItem(0)
-            }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (documents.isEmpty()) {
-                    item(key = "empty") {
-                        TabEmptyState(tab, state.activeQuery, Modifier.fillParentMaxSize())
+            when (tab) {
+                DocTab.Starred -> {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(state.scrollToTopRequest) {
+                        if (state.scrollToTopRequest > 0 && tab == state.selectedTab) listState.animateScrollToItem(0)
                     }
-                } else {
-                    items(documents, key = { it.id }) { document ->
-                        DocumentCard(
-                            document = document,
-                            pageInfo = pageInfo[document.id],
-                            onClick = { onOpen(document) },
-                            onLongClick = { onLongPress(document) },
-                            modifier = Modifier.animateItem(),
-                        )
-                    }
+                    StarredContent(state, pageInfo, listState, bottomPadding, onOpen, onLongPress)
                 }
+                DocTab.Folders -> {
+                    val gridState = rememberLazyGridState()
+                    LaunchedEffect(state.scrollToTopRequest) {
+                        if (state.scrollToTopRequest > 0 && tab == state.selectedTab) gridState.animateScrollToItem(0)
+                    }
+                    FoldersContent(
+                        state = state,
+                        gridState = gridState,
+                        bottomPadding = bottomPadding,
+                        onOpenFolder = onOpenFolder,
+                        onFolderLongPress = onFolderLongPress,
+                        onApprove = onApproveSuggestion,
+                        onDismiss = onDismissSuggestion,
+                    )
+                }
+                else -> DocumentList(state, tab, pageInfo, bottomPadding, onOpen, onLongPress)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentList(
+    state: HomeUiState,
+    tab: DocTab,
+    pageInfo: Map<Long, PageInfo>,
+    bottomPadding: Dp,
+    onOpen: (Document) -> Unit,
+    onLongPress: (Document) -> Unit,
+) {
+    val documents = state.documentsFor(tab)
+    val listState = rememberLazyListState()
+    // After a sort change, bring the new first item into view (cards animate into place).
+    var lastSort by remember { mutableStateOf(state.sort) }
+    LaunchedEffect(state.sort) {
+        if (state.sort != lastSort) {
+            lastSort = state.sort
+            listState.animateScrollToItem(0)
+        }
+    }
+    // Tapping the open tab again scrolls back to the top.
+    LaunchedEffect(state.scrollToTopRequest) {
+        if (state.scrollToTopRequest > 0 && tab == state.selectedTab) listState.animateScrollToItem(0)
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        // Extra bottom space so the "+" button never covers the last card.
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (documents.isEmpty()) {
+            item(key = "empty") {
+                TabEmptyState(tab, state.activeQuery, Modifier.fillParentMaxSize())
+            }
+        } else {
+            items(documents, key = { it.id }) { document ->
+                DocumentCard(
+                    document = document,
+                    pageInfo = pageInfo[document.id],
+                    onClick = { onOpen(document) },
+                    onLongClick = { onLongPress(document) },
+                    modifier = Modifier.animateItem(),
+                )
             }
         }
     }
@@ -391,7 +598,11 @@ private fun TabEmptyState(tab: DocTab, query: String, modifier: Modifier = Modif
             EmptyState(
                 icon = tab.iconRes(),
                 headline = if (tab == DocTab.All) "No documents yet" else "No ${tab.title} files yet",
-                supporting = "Documents you download or save on this phone will show up here. Pull down to refresh.",
+                supporting = if (tab == DocTab.Fonts) {
+                    ".ttf and .otf font files on this phone will show up here. Pull down to refresh."
+                } else {
+                    "Documents you download or save on this phone will show up here. Pull down to refresh."
+                },
                 accent = colors.accent,
                 container = colors.container,
             )

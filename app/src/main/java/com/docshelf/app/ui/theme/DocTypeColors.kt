@@ -42,10 +42,19 @@ private val FontPalette = Palette(
     dark = DocColors(Color(0xFF7ED9C9), Color(0xFF00504A), Color(0xFFB2F0E6)),
 )
 
+private val StarredPalette = Palette(
+    light = DocColors(Color(0xFFB26A00), Color(0xFFFFDDB3), Color(0xFF291800)),
+    dark = DocColors(Color(0xFFFFB951), Color(0xFF653E00), Color(0xFFFFDDB3)),
+)
+
+/** Tab accent: amber for Starred, theme primary for Folders and All, else the type colour. */
+@Composable
+fun tabColors(tab: DocTab): DocColors =
+    if (tab == DocTab.Starred) paletteColors(StarredPalette) else docColors(tab.type)
+
 /** Accent colours per type (PDF red, Word blue, PowerPoint orange, Excel green, Text gray, Fonts teal). */
 @Composable
 fun docColors(type: DocType?): DocColors {
-    val dark = LocalDarkTheme.current
     val palette = when (type) {
         DocType.Pdf -> PdfPalette
         DocType.Word -> WordPalette
@@ -55,6 +64,12 @@ fun docColors(type: DocType?): DocColors {
         DocType.Font -> FontPalette
         null -> null
     }
+    return paletteColors(palette)
+}
+
+@Composable
+private fun paletteColors(palette: Palette?): DocColors {
+    val dark = LocalDarkTheme.current
     val target = when {
         palette != null -> if (dark) palette.dark else palette.light
         else -> MaterialTheme.colorScheme.let { DocColors(it.primary, it.primaryContainer, it.onPrimaryContainer) }
@@ -80,4 +95,8 @@ fun DocType?.iconRes(): Int = when (this) {
 }
 
 @DrawableRes
-fun DocTab.iconRes(): Int = type.iconRes()
+fun DocTab.iconRes(): Int = when (this) {
+    DocTab.Starred -> R.drawable.ic_star
+    DocTab.Folders -> R.drawable.ic_folder
+    else -> type.iconRes()
+}

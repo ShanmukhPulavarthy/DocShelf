@@ -12,11 +12,17 @@ import com.docshelf.app.data.FileActionResult
 import com.docshelf.app.data.FileActions
 import com.docshelf.app.data.PageCounter
 import com.docshelf.app.data.PageInfo
+import com.docshelf.app.data.ShelfStore
 import com.docshelf.app.data.SettingsRepository
 import com.docshelf.app.domain.AppSettings
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.DocType
 import com.docshelf.app.domain.Document
+import com.docshelf.app.domain.Folder
+import com.docshelf.app.domain.FolderSuggestion
+import com.docshelf.app.domain.OpenStats
+import com.docshelf.app.domain.parseKeywords
+import com.docshelf.app.domain.suggestFolders
 import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
 import com.docshelf.app.domain.comparator
@@ -57,10 +63,27 @@ data class HomeUiState(
     val tabOrder: List<DocTab> = DocTab.entries,
     /** Increases each time the already-selected tab is tapped (list scrolls to the top). */
     val scrollToTopRequest: Int = 0,
+    /** Starred documents (search applied). */
+    val starred: List<Document> = emptyList(),
+    val starredIds: Set<Long> = emptySet(),
+    /** Most-opened documents from DocShelf, most first (search applied). */
+    val frequent: List<Document> = emptyList(),
+    /** User folders with their documents (folder list filtered by the search). */
+    val folders: List<FolderEntry> = emptyList(),
+    /** Smart folders the app proposes; nothing is created until the user approves. */
+    val suggestions: List<FolderSuggestion> = emptyList(),
+    /** The folder being viewed, or null. */
+    val openFolder: FolderEntry? = null,
 ) {
     fun documentsFor(tab: DocTab): List<Document> = documentsByTab[tab].orEmpty()
-    fun countFor(tab: DocTab): Int = documentsFor(tab).size
+    fun countFor(tab: DocTab): Int = when (tab) {
+        DocTab.Starred -> starred.size
+        DocTab.Folders -> folders.size
+        else -> documentsFor(tab).size
+    }
 }
+
+data class FolderEntry(val folder: Folder, val documents: List<Document>)
 
 /** One-off things the screen shows or launches. */
 sealed interface HomeEvent {
@@ -79,7 +102,10 @@ class HomeViewModel(
     private val haptics: HapticsManager,
     private val fileActions: FileActions,
     private val pageCounter: PageCounter,
+    private val shelf: ShelfStore,
 ) : ViewModel() {
+
+    private val openFolderId = MutableStateFlow<String?>(null)
 
     private val _pageInfo = MutableStateFlow<Map<Long, PageInfo>>(emptyMap())
 
@@ -114,15 +140,33 @@ class HomeViewModel(
     val uiState: StateFlow<HomeUiState> =
         combine(
             combine(documents, refreshing, selectedTab, ::Triple),
-            debouncedQuery,
-            sort,
-            tabOrder,
+            combine(debouncedQuery, sort, tabOrder, ::Triple),
             scrollToTop,
-        ) { (docs, isRefreshing, tab), q, sortOption, order, scrollRequest ->
-            val sorted = docs.orEmpty()
-                .let { list -> if (q.isEmpty()) list else list.filter { it.name.contains(q, ignoreCase = true) } }
-                .sortedWith(sortOption.comparator())
+            shelf.data,
+            openFolderId,
+        ) { (docs, isRefreshing, tab), (q, sortOption, order), scrollRequest, shelfData, folderId ->
+            val all = docs.orEmpty().sortedWith(sortOption.comparator())
+            val sorted = if (q.isEmpty()) all else all.filter { it.name.contains(q, ignoreCase = true) }
+            val byId = all.associateBy { it.id }
+            val folders = shelfData.folders.map { f -> FolderEntry(f, all.filter(f::contains)) }
             HomeUiState(
+                starred = sorted.filter { it.id in shelfData.starred },
+                starredIds = shelfData.starred,
+                frequent = shelfData.opens.entries
+                    .sortedWith(compareByDescending<Map.Entry<Long, OpenStats>> { it.value.count }.thenByDescending { it.value.lastMillis })
+                    .mapNotNull { byId[it.key] }
+                    .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
+                    .take(FREQUENT_LIMIT),
+                folders = if (q.isEmpty()) {
+                    folders
+                } else {
+                    folders.filter { e ->
+                        e.folder.name.contains(q, ignoreCase = true) ||
+                            e.folder.keywords.any { it.contains(q, ignoreCase = true) }
+                    }
+                },
+                suggestions = if (q.isEmpty() && docs != null) suggestFolders(all, shelfData) else emptyList(),
+                openFolder = folders.firstOrNull { it.folder.id == folderId },
                 isLoading = docs == null,
                 isRefreshing = isRefreshing,
                 selectedTab = tab,
@@ -198,7 +242,89 @@ class HomeViewModel(
     }
 
     /** Called right before a document is handed to a viewer app. */
-    fun onOpenDocument() = haptics.cardOpen()
+    fun onOpenDocument(document: Document) {
+        haptics.cardOpen()
+        shelf.recordOpen(document.id)
+    }
+
+    // ---- Starred & folders -------------------------------------------------------------
+
+    fun toggleStar(document: Document) {
+        haptics.confirm()
+        val wasStarred = document.id in shelf.data.value.starred
+        shelf.toggleStar(document.id)
+        _events.trySend(HomeEvent.Message(if (wasStarred) "Removed from Starred" else "Added to Starred"))
+    }
+
+    fun openFolder(folder: Folder) {
+        haptics.cardOpen()
+        openFolderId.value = folder.id
+    }
+
+    fun closeFolder() {
+        openFolderId.value = null
+    }
+
+    /** Keywords given → smart folder; none → normal folder. [addDoc] goes straight in. */
+    fun createFolder(name: String, keywordsText: String, addDoc: Document? = null) {
+        val keywords = parseKeywords(keywordsText)
+        val finalName = name.trim().ifEmpty { keywords.firstOrNull() ?: "New folder" }
+        haptics.confirm()
+        shelf.createFolder(finalName, keywords, setOfNotNull(addDoc?.id))
+        _events.trySend(
+            HomeEvent.Message(
+                when {
+                    addDoc != null -> "Added to “$finalName”"
+                    keywords.isEmpty() -> "Folder “$finalName” created"
+                    else -> "Smart folder “$finalName” created"
+                },
+            ),
+        )
+    }
+
+    fun updateFolder(folder: Folder, name: String, keywordsText: String) {
+        val keywords = parseKeywords(keywordsText)
+        haptics.confirm()
+        shelf.updateFolder(folder.id, name.trim().ifEmpty { keywords.firstOrNull() ?: folder.name }, keywords)
+    }
+
+    fun deleteFolder(folder: Folder) {
+        haptics.confirm()
+        if (openFolderId.value == folder.id) openFolderId.value = null
+        shelf.deleteFolder(folder.id)
+        _events.trySend(HomeEvent.Message("Folder “${folder.name}” deleted. Your files were not touched."))
+    }
+
+    fun setInFolder(folder: Folder, document: Document, inFolder: Boolean) {
+        haptics.menuAction()
+        shelf.setInFolder(folder.id, document.id, inFolder)
+        _events.trySend(
+            HomeEvent.Message(if (inFolder) "Added to “${folder.name}”" else "Removed from “${folder.name}”"),
+        )
+    }
+
+    fun approveSuggestion(suggestion: FolderSuggestion) = createFolder(suggestion.keyword, suggestion.keyword)
+
+    fun dismissSuggestion(suggestion: FolderSuggestion) {
+        haptics.menuAction()
+        shelf.dismissSuggestion(suggestion.keyword)
+    }
+
+    /** Live count for the create/edit form ("Matches 14 files"). */
+    fun countMatches(keywordsText: String): Int {
+        val keywords = parseKeywords(keywordsText)
+        if (keywords.isEmpty()) return 0
+        val probe = Folder("", "", keywords)
+        return documents.value.orEmpty().count(probe::contains)
+    }
+
+    fun onFabClick() = haptics.menuAction()
+
+    /** Every folder with its documents, ignoring the search (for "Add to folder"). */
+    fun allFolders(): List<FolderEntry> {
+        val all = documents.value.orEmpty()
+        return shelf.data.value.folders.map { f -> FolderEntry(f, all.filter(f::contains)) }
+    }
 
     /** The pull-to-refresh gesture just crossed the point where releasing will refresh. */
     fun onRefreshThresholdReached() = haptics.refreshThreshold()
@@ -273,11 +399,12 @@ class HomeViewModel(
 
     companion object {
         private const val MIN_REFRESH_MS = 700L
+        private const val FREQUENT_LIMIT = 10
 
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as DocShelfApp
-                HomeViewModel(app.settings, app.settingsRepository, app.documentRepository, app.haptics, app.fileActions, app.pageCounter)
+                HomeViewModel(app.settings, app.settingsRepository, app.documentRepository, app.haptics, app.fileActions, app.pageCounter, app.shelf)
             }
         }
     }

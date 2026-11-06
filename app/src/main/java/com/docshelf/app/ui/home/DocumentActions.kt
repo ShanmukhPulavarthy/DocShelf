@@ -63,17 +63,26 @@ import kotlinx.coroutines.launch
 
 /** What the press-and-hold sheet can do. */
 enum class DocumentAction(val label: String, @DrawableRes val icon: Int) {
+    Star("Star", R.drawable.ic_star_border),
+    Unstar("Remove from Starred", R.drawable.ic_star),
     OpenWith("Open with…", R.drawable.ic_open_in_new),
     Share("Share", R.drawable.ic_share),
+    AddToFolder("Add to folder", R.drawable.ic_create_new_folder),
+    RemoveFromFolder("Remove from this folder", R.drawable.ic_close),
     Rename("Rename", R.drawable.ic_edit),
     Info("File info", R.drawable.ic_info),
     Delete("Delete", R.drawable.ic_delete),
 }
 
+private val StarAmber = Color(0xFFE8A000)
+
 /** Bottom sheet shown after press-and-hold on a document. */
 @Composable
 fun DocumentActionsSheet(
     document: Document,
+    isStarred: Boolean,
+    /** Shown inside a folder the document was added to by hand. */
+    canRemoveFromFolder: Boolean,
     onAction: (DocumentAction) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -83,12 +92,24 @@ fun DocumentActionsSheet(
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             DocumentHeader(document, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 24.dp))
-            DocumentAction.entries.forEach { action ->
+            val actions = DocumentAction.entries.filter {
+                when (it) {
+                    DocumentAction.Star -> !isStarred
+                    DocumentAction.Unstar -> isStarred
+                    DocumentAction.RemoveFromFolder -> canRemoveFromFolder
+                    else -> true
+                }
+            }
+            actions.forEach { action ->
                 val isDelete = action == DocumentAction.Delete
                 ActionRow(
                     icon = action.icon,
                     label = action.label,
-                    tint = if (isDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    tint = when {
+                        isDelete -> MaterialTheme.colorScheme.error
+                        action == DocumentAction.Unstar -> StarAmber
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
                     container = if (isDelete) {
                         MaterialTheme.colorScheme.errorContainer
                     } else {

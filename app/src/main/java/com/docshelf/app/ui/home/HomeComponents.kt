@@ -89,6 +89,7 @@ import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
 import com.docshelf.app.ui.components.MorphShape
 import com.docshelf.app.ui.theme.docColors
+import com.docshelf.app.ui.theme.tabColors
 import com.docshelf.app.ui.theme.iconRes
 
 /** Pill-shaped search field + Settings gear. */
@@ -238,7 +239,7 @@ fun DocTabRow(
     }
 
     val selectedIndex = working.indexOf(selected).coerceAtLeast(0)
-    val selectedAccent = docColors(selected.type).accent
+    val selectedAccent = tabColors(selected).accent
     val motion = MaterialTheme.motionScheme
     PrimaryScrollableTabRow(
         selectedTabIndex = selectedIndex,
@@ -262,7 +263,7 @@ fun DocTabRow(
     ) {
         working.forEach { tab ->
             key(tab) {
-                val colors = docColors(tab.type)
+                val colors = tabColors(tab)
                 val isSelected = tab == selected
                 val isDragged = tab == dragging
                 val count = countFor(tab)

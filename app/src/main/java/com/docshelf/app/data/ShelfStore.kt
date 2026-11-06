@@ -1,0 +1,132 @@
+package com.docshelf.app.data
+
+import android.content.Context
+import com.docshelf.app.domain.Folder
+import com.docshelf.app.domain.OpenStats
+import com.docshelf.app.domain.ShelfData
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Folders, stars and open counts, kept in one small private JSON file (files/shelf.json).
+ * Documents are referred to by their MediaStore id, which survives a rename.
+ * Uses Android's built-in org.json, so no extra library is needed.
+ */
+class ShelfStore(context: Context, private val scope: CoroutineScope) {
+    private val file = File(context.applicationContext.filesDir, "shelf.json")
+    private val writeLock = Mutex()
+    private val _data = MutableStateFlow(read())
+    val data: StateFlow<ShelfData> = _data.asStateFlow()
+
+    fun createFolder(name: String, keywords: List<String>, docIds: Set<Long> = emptySet()): Folder {
+        val folder = Folder(UUID.randomUUID().toString(), name.trim(), keywords, docIds)
+        change { it.copy(folders = it.folders + folder) }
+        return folder
+    }
+
+    fun updateFolder(id: String, name: String, keywords: List<String>) = change { d ->
+        d.copy(folders = d.folders.map { if (it.id == id) it.copy(name = name.trim(), keywords = keywords) else it })
+    }
+
+    fun deleteFolder(id: String) = change { d -> d.copy(folders = d.folders.filterNot { it.id == id }) }
+
+    fun setInFolder(folderId: String, docId: Long, inFolder: Boolean) = change { d ->
+        d.copy(
+            folders = d.folders.map {
+                if (it.id != folderId) it else it.copy(docIds = if (inFolder) it.docIds + docId else it.docIds - docId)
+            },
+        )
+    }
+
+    fun toggleStar(docId: Long) = change { d ->
+        d.copy(starred = if (docId in d.starred) d.starred - docId else d.starred + docId)
+    }
+
+    fun recordOpen(docId: Long) = change { d ->
+        val old = d.opens[docId]
+        d.copy(opens = d.opens + (docId to OpenStats((old?.count ?: 0) + 1, System.currentTimeMillis())))
+    }
+
+    fun dismissSuggestion(keyword: String) = change { d ->
+        d.copy(dismissedSuggestions = d.dismissedSuggestions + keyword.lowercase())
+    }
+
+    /** Applies [transform] now and saves in the background. */
+    private fun change(transform: (ShelfData) -> ShelfData) {
+        _data.update(transform)
+        scope.launch(Dispatchers.IO) {
+            writeLock.withLock {
+                runCatching {
+                    val tmp = File(file.path + ".tmp")
+                    tmp.writeText(_data.value.toJson().toString())
+                    tmp.renameTo(file)
+                }
+            }
+        }
+    }
+
+    private fun read(): ShelfData = runCatching {
+        if (!file.exists()) return ShelfData()
+        val json = JSONObject(file.readText())
+        val folders = json.optJSONArray("folders").objects().map { f ->
+            Folder(
+                id = f.getString("id"),
+                name = f.getString("name"),
+                keywords = f.optJSONArray("keywords").strings(),
+                docIds = f.optJSONArray("docIds").longs().toSet(),
+                createdMillis = f.optLong("created"),
+            )
+        }
+        val opens = json.optJSONArray("opens").objects().associate {
+            it.getLong("id") to OpenStats(it.getInt("count"), it.getLong("last"))
+        }
+        ShelfData(
+            folders = folders,
+            starred = json.optJSONArray("starred").longs().toSet(),
+            opens = opens,
+            dismissedSuggestions = json.optJSONArray("dismissed").strings().toSet(),
+        )
+    }.getOrDefault(ShelfData())
+
+    private fun ShelfData.toJson() = JSONObject().apply {
+        put(
+            "folders",
+            JSONArray(
+                folders.map { f ->
+                    JSONObject()
+                        .put("id", f.id)
+                        .put("name", f.name)
+                        .put("keywords", JSONArray(f.keywords))
+                        .put("docIds", JSONArray(f.docIds.toList()))
+                        .put("created", f.createdMillis)
+                },
+            ),
+        )
+        put("starred", JSONArray(starred.toList()))
+        put(
+            "opens",
+            JSONArray(opens.map { (id, s) -> JSONObject().put("id", id).put("count", s.count).put("last", s.lastMillis) }),
+        )
+        put("dismissed", JSONArray(dismissedSuggestions.toList()))
+    }
+
+    private fun JSONArray?.objects(): List<JSONObject> =
+        if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
+
+    private fun JSONArray?.strings(): List<String> =
+        if (this == null) emptyList() else (0 until length()).map { getString(it) }
+
+    private fun JSONArray?.longs(): List<Long> =
+        if (this == null) emptyList() else (0 until length()).map { getLong(it) }
+}

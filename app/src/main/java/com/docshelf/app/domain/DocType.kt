@@ -99,17 +99,27 @@ enum class DocType(
     }
 }
 
-/** Top tabs, in display order. [All] shows every supported type. */
-enum class DocTab(val title: String, val type: DocType?) {
+/** Top tabs, in default display order (the user can reorder them). */
+enum class DocTab(val title: String, val type: DocType?, val kind: Kind = Kind.Type) {
+    Starred("Starred", null, Kind.Starred),
+    Folders("Folders", null, Kind.Folders),
     Pdf("PDF", DocType.Pdf),
     Word("Word", DocType.Word),
     PowerPoint("PowerPoint", DocType.PowerPoint),
     Excel("Excel", DocType.Excel),
     Text("Text", DocType.Text),
     Fonts("Fonts", DocType.Font),
-    All("All Docs", null);
+    All("All Docs", null, Kind.All);
+
+    enum class Kind { Type, All, Starred, Folders }
+
+    /** Tabs that show a plain filtered document list. */
+    val isDocumentList: Boolean get() = kind == Kind.Type || kind == Kind.All
 
     /** "All Docs" means documents, so fonts only appear in their own tab. */
-    fun matches(document: Document) =
-        if (type == null) document.type != DocType.Font else document.type == type
+    fun matches(document: Document) = when (kind) {
+        Kind.Type -> document.type == type
+        Kind.All -> document.type != DocType.Font
+        Kind.Starred, Kind.Folders -> false
+    }
 }
