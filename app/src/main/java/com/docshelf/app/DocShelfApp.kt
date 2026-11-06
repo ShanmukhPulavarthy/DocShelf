@@ -2,6 +2,7 @@ package com.docshelf.app
 
 import android.app.Application
 import com.docshelf.app.data.DocumentRepository
+import com.docshelf.app.data.FileActions
 import com.docshelf.app.data.SettingsRepository
 import com.docshelf.app.domain.AppSettings
 import com.docshelf.app.haptics.HapticsManager
@@ -25,6 +26,8 @@ class DocShelfApp : Application() {
         private set
     lateinit var haptics: HapticsManager
         private set
+    lateinit var fileActions: FileActions
+        private set
 
     /**
      * Current settings. The first value is read synchronously, before any Activity starts,
@@ -39,6 +42,7 @@ class DocShelfApp : Application() {
         settingsRepository = SettingsRepository(this)
         documentRepository = DocumentRepository(this)
         haptics = HapticsManager(this)
+        fileActions = FileActions(this)
         val initial = runBlocking { settingsRepository.current() }
         settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, initial)
         settings.onEach { haptics.enabled = it.hapticsEnabled }.launchIn(appScope)

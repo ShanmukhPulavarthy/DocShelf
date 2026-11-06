@@ -9,6 +9,10 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Android 8–10: rename and delete files (11+ uses "All files access" below). -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
     <!-- Android 11+: "All files access", needed to list PDFs/Office files made by other apps.
          DocShelf is sideloaded, not published on Google Play. -->
     <uses-permission

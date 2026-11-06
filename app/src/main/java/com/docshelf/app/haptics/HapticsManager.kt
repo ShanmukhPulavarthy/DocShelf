@@ -31,7 +31,7 @@ enum class HapticsSource {
  * HAL reports, in this order:
  *  1. its composition primitive (API 30+), if the HAL supports that primitive;
  *  2. a close primitive substitute (LOW_TICK → soft TICK);
- *  3. the predefined TICK/CLICK effect (API 29+), but ONLY when the HAL reports it as
+ *  3. the predefined TICK/CLICK effect (API 30+), but ONLY when the HAL reports it as
  *     explicitly supported (VIBRATION_EFFECT_SUPPORT_YES), i.e. a waveform tuned by the
  *     manufacturer for its motor — never the framework's generic fallback.
  * If none applies, the cue plays NOTHING. There is deliberately no use of one-shot /
@@ -51,6 +51,9 @@ class HapticsManager(context: Context) {
         CardOpen(PRIMITIVE_CLICK, 0.7f, null, 0f, EFFECT_CLICK),
         RefreshThreshold(PRIMITIVE_LOW_TICK, 0.6f, PRIMITIVE_TICK, 0.35f, EFFECT_TICK),
         ThemeSelect(PRIMITIVE_CLICK, 0.6f, null, 0f, EFFECT_CLICK),
+        LongPress(PRIMITIVE_CLICK, 0.9f, null, 0f, EFFECT_HEAVY_CLICK),
+        MenuAction(PRIMITIVE_TICK, 0.7f, null, 0f, EFFECT_TICK),
+        Confirm(PRIMITIVE_CLICK, 1f, null, 0f, EFFECT_HEAVY_CLICK),
     }
 
     private enum class Kind { Primitive, Predefined }
@@ -89,6 +92,15 @@ class HapticsManager(context: Context) {
     fun refreshThreshold() = play(Cue.RefreshThreshold)
     fun themeSelect() = play(Cue.ThemeSelect)
 
+    /** Press-and-hold opened a menu (document actions, tab drag). */
+    fun longPress() = play(Cue.LongPress)
+
+    /** A menu item, dialog button or switch was tapped. */
+    fun menuAction() = play(Cue.MenuAction)
+
+    /** A real change was confirmed (rename, delete, create folder). */
+    fun confirm() = play(Cue.Confirm)
+
     private fun resolve(cue: Cue): Resolved? {
         val v = vibrator?.takeIf { it.hasVibrator() } ?: return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -97,7 +109,8 @@ class HapticsManager(context: Context) {
                 primitiveEffect(v, sub, cue.substituteScale)?.let { return Resolved(it, Kind.Primitive) }
             }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // areEffectsSupported() is API 30+, so Android 10 stays silent rather than guess.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             tunedEffect(v, cue.predefined)?.let { return Resolved(it, Kind.Predefined) }
         }
         return null
@@ -109,7 +122,7 @@ class HapticsManager(context: Context) {
         return VibrationEffect.startComposition().addPrimitive(primitive, scale).compose()
     }
 
-    @RequiresApi(Build.VERSION_CODES.Q)
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun tunedEffect(v: Vibrator, effectId: Int): VibrationEffect? {
         val support = v.areEffectsSupported(effectId).firstOrNull()
         if (support != Vibrator.VIBRATION_EFFECT_SUPPORT_YES) return null
@@ -140,5 +153,7 @@ class HapticsManager(context: Context) {
         const val EFFECT_TICK = VibrationEffect.EFFECT_TICK
         @SuppressLint("InlinedApi")
         const val EFFECT_CLICK = VibrationEffect.EFFECT_CLICK
+        @SuppressLint("InlinedApi")
+        const val EFFECT_HEAVY_CLICK = VibrationEffect.EFFECT_HEAVY_CLICK
     }
 }

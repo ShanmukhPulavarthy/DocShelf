@@ -1,5 +1,6 @@
 package com.docshelf.app.ui.home
 
+import android.content.IntentSender
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -7,6 +8,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.docshelf.app.DocShelfApp
 import com.docshelf.app.data.DocumentRepository
+import com.docshelf.app.data.FileActionResult
+import com.docshelf.app.data.FileActions
 import com.docshelf.app.data.SettingsRepository
 import com.docshelf.app.domain.AppSettings
 import com.docshelf.app.domain.DocTab
@@ -19,6 +22,9 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,13 +53,29 @@ data class HomeUiState(
     fun countFor(tab: DocTab): Int = documentsFor(tab).size
 }
 
+/** One-off things the screen shows or launches. */
+sealed interface HomeEvent {
+    /** Snackbar; [undo] is set when the file can be restored from the trash. */
+    data class Message(val text: String, val undo: Document? = null) : HomeEvent
+
+    /** Android asks the user to confirm; [doneMessage] is shown if they agree. */
+    data class Consent(val intentSender: IntentSender, val doneMessage: String) : HomeEvent
+}
+
 @OptIn(FlowPreview::class)
 class HomeViewModel(
     private val settings: StateFlow<AppSettings>,
     private val settingsRepository: SettingsRepository,
     private val documentRepository: DocumentRepository,
     private val haptics: HapticsManager,
+    private val fileActions: FileActions,
 ) : ViewModel() {
+
+    private val _events = Channel<HomeEvent>(Channel.BUFFERED)
+    val events: Flow<HomeEvent> = _events.receiveAsFlow()
+
+    /** Deleted files go to the 30-day system trash (Android 11+), else permanently. */
+    val hasTrash: Boolean get() = fileActions.hasTrash
 
     private val documents = MutableStateFlow<List<Document>?>(null)
     private val refreshing = MutableStateFlow(false)
@@ -123,6 +145,60 @@ class HomeViewModel(
     /** The pull-to-refresh gesture just crossed the point where releasing will refresh. */
     fun onRefreshThresholdReached() = haptics.refreshThreshold()
 
+    /** Press-and-hold on a document card. */
+    fun onLongPress() = haptics.longPress()
+
+    /** Any item in the actions sheet or a dialog button. */
+    fun onMenuAction() = haptics.menuAction()
+
+    fun validateName(document: Document, newBaseName: String): String? =
+        fileActions.validateName(document, newBaseName)
+
+    fun rename(document: Document, newBaseName: String) {
+        viewModelScope.launch {
+            val newName = newBaseName.trim() + document.extension.let { if (it.isEmpty()) "" else ".$it" }
+            handle(fileActions.rename(document, newBaseName), "Renamed to “$newName”")
+        }
+    }
+
+    fun delete(document: Document) {
+        viewModelScope.launch {
+            val trash = fileActions.hasTrash
+            // Hide it right away; the re-scan confirms.
+            documents.value = documents.value?.filterNot { it.id == document.id }
+            handle(
+                result = fileActions.delete(document),
+                doneMessage = if (trash) "Moved “${document.name}” to the trash" else "Deleted “${document.name}”",
+                undo = document.takeIf { trash },
+            )
+        }
+    }
+
+    fun restore(document: Document) {
+        viewModelScope.launch { handle(fileActions.restore(document), "Restored “${document.name}”") }
+    }
+
+    /** The system confirmation dialog closed. */
+    fun onConsentResult(approved: Boolean, doneMessage: String) {
+        if (approved) {
+            haptics.confirm()
+            _events.trySend(HomeEvent.Message(doneMessage))
+        }
+        refresh()
+    }
+
+    private fun handle(result: FileActionResult, doneMessage: String, undo: Document? = null) {
+        when (result) {
+            FileActionResult.Done -> {
+                haptics.confirm()
+                _events.trySend(HomeEvent.Message(doneMessage, undo))
+            }
+            is FileActionResult.NeedsConsent -> _events.trySend(HomeEvent.Consent(result.intentSender, doneMessage))
+            is FileActionResult.Failed -> _events.trySend(HomeEvent.Message(result.message))
+        }
+        refresh()
+    }
+
     fun onQueryChange(text: String) {
         _query.value = text
     }
@@ -143,7 +219,7 @@ class HomeViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as DocShelfApp
-                HomeViewModel(app.settings, app.settingsRepository, app.documentRepository, app.haptics)
+                HomeViewModel(app.settings, app.settingsRepository, app.documentRepository, app.haptics, app.fileActions)
             }
         }
     }

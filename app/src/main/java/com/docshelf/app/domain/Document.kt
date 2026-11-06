@@ -13,8 +13,15 @@ data class Document(
     val mimeType: String,
     val extension: String,
     val type: DocType,
-    val relativePath: String?,
+    /** Absolute file path, e.g. /storage/emulated/0/Download/a.pdf (may be null). */
+    val path: String?,
 ) {
     /** Short label for the type chip, e.g. "PDF", "DOCX". */
     val label: String get() = extension.uppercase().ifEmpty { type.name.uppercase() }
+
+    /** Name without the extension, e.g. "Report" for "Report.pdf". */
+    val baseName: String get() = if (extension.isEmpty()) name else name.removeSuffix(".$extension")
+
+    /** Folder shown in File info, e.g. "/storage/emulated/0/Download". */
+    val folder: String? get() = path?.substringBeforeLast('/', "")?.ifEmpty { null }
 }

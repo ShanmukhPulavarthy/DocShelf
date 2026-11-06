@@ -62,7 +62,7 @@ fun rememberStorageAccessState(): StorageAccessState {
     var asked by rememberSaveable { mutableStateOf(false) }
 
     lateinit var state: StorageAccessState
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         asked = true
         state.status = computeStatus(context, activity, asked)
     }
@@ -73,7 +73,7 @@ fun rememberStorageAccessState(): StorageAccessState {
                 StorageAccessStatus.NeedsAllFilesAccess -> openAllFilesAccessSettings(context)
                 StorageAccessStatus.PermanentlyDenied -> openAppDetailsSettings(context)
                 StorageAccessStatus.NotRequested, StorageAccessStatus.Denied ->
-                    launcher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+                    launcher.launch(LEGACY_PERMISSIONS)
             }
         }
     }
@@ -85,6 +85,12 @@ fun rememberStorageAccessState(): StorageAccessState {
     return state
 }
 
+/** Android 8–10: read to list documents, write to rename and delete them. */
+private val LEGACY_PERMISSIONS = arrayOf(
+    Manifest.permission.READ_EXTERNAL_STORAGE,
+    Manifest.permission.WRITE_EXTERNAL_STORAGE,
+)
+
 private fun computeStatus(context: Context, activity: Activity?, asked: Boolean): StorageAccessStatus {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         return if (Environment.isExternalStorageManager()) {
@@ -93,12 +99,12 @@ private fun computeStatus(context: Context, activity: Activity?, asked: Boolean)
             StorageAccessStatus.NeedsAllFilesAccess
         }
     }
-    val permission = Manifest.permission.READ_EXTERNAL_STORAGE
-    if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
-        return StorageAccessStatus.Granted
+    val missing = LEGACY_PERMISSIONS.filter {
+        ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
     }
+    if (missing.isEmpty()) return StorageAccessStatus.Granted
     if (!asked) return StorageAccessStatus.NotRequested
-    val canAskAgain = activity?.shouldShowRequestPermissionRationale(permission) ?: true
+    val canAskAgain = missing.all { activity?.shouldShowRequestPermissionRationale(it) ?: true }
     return if (canAskAgain) StorageAccessStatus.Denied else StorageAccessStatus.PermanentlyDenied
 }
 

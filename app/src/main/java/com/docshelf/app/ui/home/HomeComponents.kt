@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -289,6 +291,7 @@ private val CardIconMorph = Morph(MaterialShapes.Square, MaterialShapes.Cookie9S
 fun DocumentCard(
     document: Document,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -308,16 +311,24 @@ fun DocumentCard(
     }
     val size = remember(document.sizeBytes) { Formatter.formatShortFileSize(context, document.sizeBytes) }
 
+    val cardShape = RoundedCornerShape(24.dp)
     ElevatedCard(
-        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-            },
-        shape = RoundedCornerShape(24.dp),
-        interactionSource = interaction,
+            }
+            .clip(cardShape)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = ripple(),
+                onClickLabel = "Open",
+                onLongClickLabel = "More actions",
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+        shape = cardShape,
     ) {
         Row(
             modifier = Modifier.padding(14.dp),

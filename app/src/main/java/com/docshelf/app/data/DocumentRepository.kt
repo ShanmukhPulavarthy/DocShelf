@@ -4,32 +4,27 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.database.Cursor
-import android.os.Build
 import android.provider.MediaStore
 import com.docshelf.app.domain.DocType
 import com.docshelf.app.domain.Document
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Lists supported document files from MediaStore. Read-only. */
+/** Lists supported document files from MediaStore. Changes go through [FileActions]. */
 class DocumentRepository(context: Context) {
     private val resolver: ContentResolver = context.applicationContext.contentResolver
     private val collection = MediaStore.Files.getContentUri("external")
 
     suspend fun loadDocuments(): List<Document> = withContext(Dispatchers.IO) {
-        val hasRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         val projection = buildList {
             add(MediaStore.Files.FileColumns._ID)
             add(MediaStore.Files.FileColumns.DISPLAY_NAME)
             add(MediaStore.Files.FileColumns.SIZE)
             add(MediaStore.Files.FileColumns.DATE_MODIFIED)
             add(MediaStore.Files.FileColumns.MIME_TYPE)
-            if (hasRelativePath) {
-                add(MediaStore.Files.FileColumns.RELATIVE_PATH)
-            } else {
-                @Suppress("DEPRECATION")
-                add(MediaStore.Files.FileColumns.DATA) // only to detect hidden folders on 8–9
-            }
+            // Absolute path: hidden-folder check, rename/delete fallbacks and File info.
+            @Suppress("DEPRECATION")
+            add(MediaStore.Files.FileColumns.DATA)
         }.toTypedArray()
 
         // Pre-filter in the database: non-empty files whose MIME or extension looks supported.
@@ -52,10 +47,11 @@ class DocumentRepository(context: Context) {
             val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE)
             val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_MODIFIED)
             val mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
-            val pathCol = cursor.getColumnIndexOrThrow(projection.last())
+            @Suppress("DEPRECATION")
+            val pathCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATA)
 
             while (cursor.moveToNext()) {
-                cursor.toDocument(idCol, nameCol, sizeCol, dateCol, mimeCol, pathCol, hasRelativePath)
+                cursor.toDocument(idCol, nameCol, sizeCol, dateCol, mimeCol, pathCol)
                     ?.let(result::add)
             }
         }
@@ -69,7 +65,6 @@ class DocumentRepository(context: Context) {
         dateCol: Int,
         mimeCol: Int,
         pathCol: Int,
-        hasRelativePath: Boolean,
     ): Document? {
         val name = getString(nameCol)?.takeIf { it.isNotBlank() } ?: return null
         val size = getLong(sizeCol)
@@ -77,8 +72,8 @@ class DocumentRepository(context: Context) {
         // Hidden (".name") and trashed (".trashed-…") files.
         if (name.startsWith(".")) return null
 
-        val path = getString(pathCol)
-        val folder = if (hasRelativePath) path else path?.substringBeforeLast('/', "")
+        val path = getString(pathCol)?.takeIf { it.isNotBlank() }
+        val folder = path?.substringBeforeLast('/', "")
         if (folder != null && folder.split('/').any { it.startsWith(".") }) return null
 
         val extension = name.substringAfterLast('.', "").lowercase()
@@ -99,7 +94,7 @@ class DocumentRepository(context: Context) {
             mimeType = mime,
             extension = extension,
             type = type,
-            relativePath = if (hasRelativePath) path else null,
+            path = path,
         )
     }
 }

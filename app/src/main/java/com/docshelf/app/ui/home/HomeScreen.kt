@@ -1,8 +1,11 @@
 package com.docshelf.app.ui.home
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -79,6 +82,47 @@ fun HomeScreen(
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    // Press-and-hold menu and its dialogs.
+    var sheetFor by remember { mutableStateOf<Document?>(null) }
+    var renameFor by remember { mutableStateOf<Document?>(null) }
+    var deleteFor by remember { mutableStateOf<Document?>(null) }
+    var infoFor by remember { mutableStateOf<Document?>(null) }
+
+    // Android's own confirmation dialog (only when a direct trash/restore isn't allowed).
+    var consentMessage by remember { mutableStateOf("") }
+    val consentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        viewModel.onConsentResult(it.resultCode == Activity.RESULT_OK, consentMessage)
+    }
+
+    fun showResult(result: OpenResult, document: Document) {
+        val error = when (result) {
+            OpenResult.Opened -> null
+            OpenResult.NoApp -> "No app found for .${document.extension} files"
+            OpenResult.Failed -> "Couldn't open ${document.name}"
+        }
+        if (error != null) scope.launch { snackbarHost.showSnackbar(error) }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is HomeEvent.Message -> launch {
+                    snackbarHost.currentSnackbarData?.dismiss()
+                    val result = snackbarHost.showSnackbar(
+                        message = event.text,
+                        actionLabel = if (event.undo != null) "Undo" else null,
+                        duration = if (event.undo != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) event.undo?.let(viewModel::restore)
+                }
+                is HomeEvent.Consent -> {
+                    consentMessage = event.doneMessage
+                    consentLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                }
+            }
+        }
+    }
+
     // Re-scan every time the screen resumes, and as soon as access is granted.
     LifecycleResumeEffect(access.status) {
         if (access.isGranted) viewModel.refresh()
@@ -126,16 +170,59 @@ fun HomeScreen(
                 onOpen = { document ->
                     focusManager.clearFocus()
                     viewModel.onOpenDocument()
-                    val error = when (context.openDocument(document)) {
-                        OpenResult.Opened -> null
-                        OpenResult.NoApp -> "No app found to open .${document.extension} files"
-                        OpenResult.Failed -> "Couldn't open ${document.name}"
-                    }
-                    if (error != null) scope.launch { snackbarHost.showSnackbar(error) }
+                    showResult(context.openDocument(document), document)
+                },
+                onLongPress = { document ->
+                    focusManager.clearFocus()
+                    viewModel.onLongPress()
+                    sheetFor = document
                 },
                 modifier = contentModifier,
             )
         }
+    }
+
+    sheetFor?.let { document ->
+        DocumentActionsSheet(
+            document = document,
+            onDismiss = { sheetFor = null },
+            onAction = { action ->
+                sheetFor = null
+                viewModel.onMenuAction()
+                when (action) {
+                    DocumentAction.OpenWith -> showResult(context.openDocumentWith(document), document)
+                    DocumentAction.Share -> showResult(context.shareDocument(document), document)
+                    DocumentAction.Rename -> renameFor = document
+                    DocumentAction.Info -> infoFor = document
+                    DocumentAction.Delete -> deleteFor = document
+                }
+            },
+        )
+    }
+    renameFor?.let { document ->
+        RenameDialog(
+            document = document,
+            validate = { viewModel.validateName(document, it) },
+            onConfirm = {
+                renameFor = null
+                viewModel.rename(document, it)
+            },
+            onDismiss = { renameFor = null },
+        )
+    }
+    deleteFor?.let { document ->
+        DeleteDialog(
+            document = document,
+            hasTrash = viewModel.hasTrash,
+            onConfirm = {
+                deleteFor = null
+                viewModel.delete(document)
+            },
+            onDismiss = { deleteFor = null },
+        )
+    }
+    infoFor?.let { document ->
+        FileInfoDialog(document = document, pageInfo = null, onDismiss = { infoFor = null })
     }
 }
 
@@ -198,6 +285,7 @@ private fun DocumentLists(
     onRefresh: () -> Unit,
     onRefreshThreshold: () -> Unit,
     onOpen: (Document) -> Unit,
+    onLongPress: (Document) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pullState = rememberPullToRefreshState()
@@ -261,6 +349,7 @@ private fun DocumentLists(
                         DocumentCard(
                             document = document,
                             onClick = { onOpen(document) },
+                            onLongClick = { onLongPress(document) },
                             modifier = Modifier.animateItem(),
                         )
                     }
@@ -293,22 +382,5 @@ private fun TabEmptyState(tab: DocTab, query: String, modifier: Modifier = Modif
                 container = colors.container,
             )
         }
-    }
-}
-
-private enum class OpenResult { Opened, NoApp, Failed }
-
-/** Opens [document] in the system's default viewer app. */
-private fun Context.openDocument(document: Document): OpenResult {
-    val intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(document.uri, document.mimeType)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    return try {
-        startActivity(intent)
-        OpenResult.Opened
-    } catch (_: ActivityNotFoundException) {
-        OpenResult.NoApp
-    } catch (_: SecurityException) {
-        OpenResult.Failed
     }
 }
