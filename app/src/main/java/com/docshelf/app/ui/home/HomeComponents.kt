@@ -76,6 +76,12 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.zIndex
 import com.docshelf.app.data.PageInfo
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import com.docshelf.app.R
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.Document
@@ -167,10 +173,61 @@ fun DocTabRow(
     val currentOnStart by rememberUpdatedState(onDragStart)
     LaunchedEffect(order) { if (dragging == null) working = order }
 
+    // Auto-scroll: when the finger nears either edge while dragging, the row scrolls.
+    val scrollState = rememberScrollState()
+    val tabX = remember { mutableStateMapOf<DocTab, Float>() } // window x, without drag offset
+    var touchX by remember { mutableFloatStateOf(0f) }
+    var rowLeft by remember { mutableFloatStateOf(0f) }
+    var rowWidth by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val edgeZone = with(density) { 56.dp.toPx() }
+    val maxSpeed = with(density) { 14.dp.toPx() } // per frame
+
     fun move(tab: DocTab, to: Int) {
         working = working.toMutableList().apply {
             remove(tab)
             add(to.coerceIn(0, size), tab)
+        }
+    }
+
+    /** Swaps [tab] with a neighbour once it is dragged past half of that neighbour. */
+    fun checkSwap(tab: DocTab) {
+        val i = working.indexOf(tab)
+        val next = working.getOrNull(i + 1)
+        val prev = working.getOrNull(i - 1)
+        if (dragOffset > 0 && next != null) {
+            val w = widths[next] ?: Int.MAX_VALUE
+            if (dragOffset > w / 2f) {
+                move(tab, i + 1)
+                dragOffset -= w
+                currentOnSwap()
+            }
+        } else if (dragOffset < 0 && prev != null) {
+            val w = widths[prev] ?: Int.MAX_VALUE
+            if (-dragOffset > w / 2f) {
+                move(tab, i - 1)
+                dragOffset += w
+                currentOnSwap()
+            }
+        }
+    }
+
+    LaunchedEffect(dragging) {
+        val tab = dragging ?: return@LaunchedEffect
+        while (true) {
+            withFrameNanos { }
+            val finger = (tabX[tab] ?: continue) + dragOffset + touchX - rowLeft
+            val speed = when {
+                finger < edgeZone -> -maxSpeed * ((edgeZone - finger) / edgeZone).coerceIn(0f, 1f)
+                finger > rowWidth - edgeZone -> maxSpeed * ((finger - (rowWidth - edgeZone)) / edgeZone).coerceIn(0f, 1f)
+                else -> 0f
+            }
+            if (speed != 0f) {
+                val scrolled = scrollState.scrollBy(speed)
+                // The content moved under the finger; keep the tab under it.
+                dragOffset += scrolled
+                if (scrolled != 0f) checkSwap(tab)
+            }
         }
     }
 
@@ -185,7 +242,11 @@ fun DocTabRow(
     val motion = MaterialTheme.motionScheme
     PrimaryScrollableTabRow(
         selectedTabIndex = selectedIndex,
-        modifier = modifier,
+        modifier = modifier.onGloballyPositioned {
+            rowLeft = it.positionInWindow().x
+            rowWidth = it.size.width.toFloat()
+        },
+        scrollState = scrollState,
         containerColor = Color.Transparent,
         edgePadding = 8.dp,
         indicator = {
@@ -214,6 +275,7 @@ fun DocTabRow(
                     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .onSizeChanged { widths[tab] = it.width }
+                        .onGloballyPositioned { tabX[tab] = it.positionInWindow().x }
                         .zIndex(if (isDragged) 1f else 0f)
                         .graphicsLayer {
                             translationX = if (isDragged) dragOffset else 0f
@@ -226,7 +288,8 @@ fun DocTabRow(
                         .background(liftColor.copy(alpha = lift))
                         .pointerInput(tab) {
                             detectDragGesturesAfterLongPress(
-                                onDragStart = {
+                                onDragStart = { start ->
+                                    touchX = start.x
                                     dragging = tab
                                     dragOffset = 0f
                                     currentOnStart()
@@ -234,24 +297,7 @@ fun DocTabRow(
                                 onDrag = { change, amount ->
                                     change.consume()
                                     dragOffset += amount.x
-                                    val i = working.indexOf(tab)
-                                    val next = working.getOrNull(i + 1)
-                                    val prev = working.getOrNull(i - 1)
-                                    if (dragOffset > 0 && next != null) {
-                                        val w = widths[next] ?: Int.MAX_VALUE
-                                        if (dragOffset > w / 2f) {
-                                            move(tab, i + 1)
-                                            dragOffset -= w
-                                            currentOnSwap()
-                                        }
-                                    } else if (dragOffset < 0 && prev != null) {
-                                        val w = widths[prev] ?: Int.MAX_VALUE
-                                        if (-dragOffset > w / 2f) {
-                                            move(tab, i - 1)
-                                            dragOffset += w
-                                            currentOnSwap()
-                                        }
-                                    }
+                                    checkSwap(tab)
                                 },
                                 onDragEnd = ::endDrag,
                                 onDragCancel = ::endDrag,
