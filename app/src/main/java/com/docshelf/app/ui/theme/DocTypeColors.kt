@@ -37,7 +37,12 @@ private val TextPalette = Palette(
     dark = DocColors(Color(0xFFC4C7CC), Color(0xFF3C3F44), Color(0xFFE3E3E8)),
 )
 
-/** Accent colours per type (PDF red, Word blue, PowerPoint orange, Excel green, Text gray). */
+private val FontPalette = Palette(
+    light = DocColors(Color(0xFF00796B), Color(0xFFB2F0E6), Color(0xFF00201C)),
+    dark = DocColors(Color(0xFF7ED9C9), Color(0xFF00504A), Color(0xFFB2F0E6)),
+)
+
+/** Accent colours per type (PDF red, Word blue, PowerPoint orange, Excel green, Text gray, Fonts teal). */
 @Composable
 fun docColors(type: DocType?): DocColors {
     val dark = LocalDarkTheme.current
@@ -47,6 +52,7 @@ fun docColors(type: DocType?): DocColors {
         DocType.PowerPoint -> PowerPointPalette
         DocType.Excel -> ExcelPalette
         DocType.Text -> TextPalette
+        DocType.Font -> FontPalette
         null -> null
     }
     val target = when {
@@ -69,6 +75,7 @@ fun DocType?.iconRes(): Int = when (this) {
     DocType.PowerPoint -> R.drawable.ic_doc_slides
     DocType.Excel -> R.drawable.ic_doc_sheet
     DocType.Text -> R.drawable.ic_doc_text
+    DocType.Font -> R.drawable.ic_doc_font
     null -> R.drawable.ic_doc_all
 }
 

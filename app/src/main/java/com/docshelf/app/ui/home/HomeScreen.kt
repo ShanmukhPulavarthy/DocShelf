@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.docshelf.app.R
+import com.docshelf.app.data.PageInfo
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.Document
 import com.docshelf.app.ui.components.EmptyState
@@ -77,6 +78,7 @@ fun HomeScreen(
     val access = rememberStorageAccessState()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val pageInfo by viewModel.pageInfo.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val snackbarHost = remember { SnackbarHostState() }
@@ -146,9 +148,13 @@ fun HomeScreen(
                         onOpenSettings = onOpenSettings,
                     )
                     DocTabRow(
+                        order = state.tabOrder,
                         selected = state.selectedTab,
                         countFor = state::countFor,
                         onSelect = viewModel::selectTab,
+                        onDragStart = viewModel::onTabDragStart,
+                        onDragSwap = viewModel::onTabDragSwap,
+                        onDrop = viewModel::onTabDrop,
                     )
                     SortButtonGroup(sort = state.sort, onSelect = viewModel::selectSort)
                     if (!state.isLoading) ResultCount(state)
@@ -164,6 +170,7 @@ fun HomeScreen(
             state.isLoading -> FirstScanContent(contentModifier)
             else -> DocumentLists(
                 state = state,
+                pageInfo = pageInfo,
                 bottomPadding = padding.calculateBottomPadding(),
                 onRefresh = { viewModel.refresh(fromPull = true) },
                 onRefreshThreshold = viewModel::onRefreshThresholdReached,
@@ -222,7 +229,7 @@ fun HomeScreen(
         )
     }
     infoFor?.let { document ->
-        FileInfoDialog(document = document, pageInfo = null, onDismiss = { infoFor = null })
+        FileInfoDialog(document = document, pageInfo = pageInfo[document.id]?.label, onDismiss = { infoFor = null })
     }
 }
 
@@ -281,6 +288,7 @@ private fun FirstScanContent(modifier: Modifier = Modifier) {
 @Composable
 private fun DocumentLists(
     state: HomeUiState,
+    pageInfo: Map<Long, PageInfo>,
     bottomPadding: Dp,
     onRefresh: () -> Unit,
     onRefreshThreshold: () -> Unit,
@@ -316,7 +324,8 @@ private fun DocumentLists(
         AnimatedContent(
             targetState = state.selectedTab,
             transitionSpec = {
-                val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                val order = state.tabOrder
+                val direction = if (order.indexOf(targetState) > order.indexOf(initialState)) 1 else -1
                 (slideInHorizontally(motion.defaultSpatialSpec()) { direction * it / 4 } + fadeIn(motion.defaultEffectsSpec()))
                     .togetherWith(
                         slideOutHorizontally(motion.defaultSpatialSpec()) { -direction * it / 4 } + fadeOut(motion.fastEffectsSpec()),
@@ -334,6 +343,10 @@ private fun DocumentLists(
                     listState.animateScrollToItem(0)
                 }
             }
+            // Tapping the open tab again scrolls back to the top.
+            LaunchedEffect(state.scrollToTopRequest) {
+                if (state.scrollToTopRequest > 0 && tab == state.selectedTab) listState.animateScrollToItem(0)
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -348,6 +361,7 @@ private fun DocumentLists(
                     items(documents, key = { it.id }) { document ->
                         DocumentCard(
                             document = document,
+                            pageInfo = pageInfo[document.id],
                             onClick = { onOpen(document) },
                             onLongClick = { onLongPress(document) },
                             modifier = Modifier.animateItem(),

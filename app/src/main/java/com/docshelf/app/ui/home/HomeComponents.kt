@@ -62,6 +62,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.zIndex
+import com.docshelf.app.data.PageInfo
 import com.docshelf.app.R
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.Document
@@ -127,23 +141,56 @@ fun SearchRow(
     }
 }
 
-/** PDF | Word | PowerPoint | Excel | Text | All Docs — icon, accent colour and count badge each. */
+/**
+ * Document-type tabs with icon, accent colour and count badge.
+ * Tap the open tab to jump to the top; press and hold a tab, then drag it to reorder.
+ */
 @Composable
 fun DocTabRow(
+    order: List<DocTab>,
     selected: DocTab,
     countFor: (DocTab) -> Int,
     onSelect: (DocTab) -> Unit,
+    onDragStart: () -> Unit,
+    onDragSwap: () -> Unit,
+    onDrop: (List<DocTab>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Local copy while dragging; the saved order comes back through [order].
+    var working by remember { mutableStateOf(order) }
+    var dragging by remember { mutableStateOf<DocTab?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val widths = remember { mutableStateMapOf<DocTab, Int>() }
+    val currentOrder by rememberUpdatedState(order)
+    val currentOnDrop by rememberUpdatedState(onDrop)
+    val currentOnSwap by rememberUpdatedState(onDragSwap)
+    val currentOnStart by rememberUpdatedState(onDragStart)
+    LaunchedEffect(order) { if (dragging == null) working = order }
+
+    fun move(tab: DocTab, to: Int) {
+        working = working.toMutableList().apply {
+            remove(tab)
+            add(to.coerceIn(0, size), tab)
+        }
+    }
+
+    fun endDrag() {
+        dragging = null
+        dragOffset = 0f
+        if (working != currentOrder) currentOnDrop(working)
+    }
+
+    val selectedIndex = working.indexOf(selected).coerceAtLeast(0)
     val selectedAccent = docColors(selected.type).accent
+    val motion = MaterialTheme.motionScheme
     PrimaryScrollableTabRow(
-        selectedTabIndex = selected.ordinal,
+        selectedTabIndex = selectedIndex,
         modifier = modifier,
         containerColor = Color.Transparent,
         edgePadding = 8.dp,
         indicator = {
             TabRowDefaults.PrimaryIndicator(
-                modifier = Modifier.tabIndicatorOffset(selected.ordinal, matchContentSize = true),
+                modifier = Modifier.tabIndicatorOffset(selectedIndex, matchContentSize = true),
                 width = Dp.Unspecified,
                 height = 4.dp,
                 color = selectedAccent,
@@ -152,30 +199,94 @@ fun DocTabRow(
         },
         divider = {},
     ) {
-        DocTab.entries.forEach { tab ->
-            val colors = docColors(tab.type)
-            val isSelected = tab == selected
-            val count = countFor(tab)
-            Tab(
-                selected = isSelected,
-                onClick = { onSelect(tab) },
-                selectedContentColor = colors.accent,
-                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { contentDescription = "${tab.title}, $count files" },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        working.forEach { tab ->
+            key(tab) {
+                val colors = docColors(tab.type)
+                val isSelected = tab == selected
+                val isDragged = tab == dragging
+                val count = countFor(tab)
+                val lift by animateFloatAsState(if (isDragged) 1f else 0f, motion.fastSpatialSpec(), label = "tabLift")
+                val liftColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                Tab(
+                    selected = isSelected,
+                    onClick = { onSelect(tab) },
+                    selectedContentColor = colors.accent,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .onSizeChanged { widths[tab] = it.width }
+                        .zIndex(if (isDragged) 1f else 0f)
+                        .graphicsLayer {
+                            translationX = if (isDragged) dragOffset else 0f
+                            scaleX = 1f + 0.08f * lift
+                            scaleY = 1f + 0.08f * lift
+                            shadowElevation = 6.dp.toPx() * lift
+                            shape = RoundedCornerShape(18.dp)
+                            clip = lift > 0f
+                        }
+                        .background(liftColor.copy(alpha = lift))
+                        .pointerInput(tab) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    dragging = tab
+                                    dragOffset = 0f
+                                    currentOnStart()
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragOffset += amount.x
+                                    val i = working.indexOf(tab)
+                                    val next = working.getOrNull(i + 1)
+                                    val prev = working.getOrNull(i - 1)
+                                    if (dragOffset > 0 && next != null) {
+                                        val w = widths[next] ?: Int.MAX_VALUE
+                                        if (dragOffset > w / 2f) {
+                                            move(tab, i + 1)
+                                            dragOffset -= w
+                                            currentOnSwap()
+                                        }
+                                    } else if (dragOffset < 0 && prev != null) {
+                                        val w = widths[prev] ?: Int.MAX_VALUE
+                                        if (-dragOffset > w / 2f) {
+                                            move(tab, i - 1)
+                                            dragOffset += w
+                                            currentOnSwap()
+                                        }
+                                    }
+                                },
+                                onDragEnd = ::endDrag,
+                                onDragCancel = ::endDrag,
+                            )
+                        }
+                        .semantics {
+                            contentDescription = "${tab.title}, $count files"
+                            customActions = listOf(
+                                CustomAccessibilityAction("Move left") {
+                                    val i = working.indexOf(tab)
+                                    if (i > 0) { move(tab, i - 1); currentOnDrop(working) }
+                                    i > 0
+                                },
+                                CustomAccessibilityAction("Move right") {
+                                    val i = working.indexOf(tab)
+                                    if (i < working.lastIndex) { move(tab, i + 1); currentOnDrop(working) }
+                                    i < working.lastIndex
+                                },
+                            )
+                        },
                 ) {
-                    Icon(painterResource(tab.iconRes()), contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(tab.title, style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.width(6.dp))
-                    CountBadge(
-                        count = count,
-                        container = if (isSelected) colors.accent else colors.container,
-                        content = if (isSelected) MaterialTheme.colorScheme.surface else colors.onContainer,
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(tab.iconRes()), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(tab.title, style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.width(6.dp))
+                        CountBadge(
+                            count = count,
+                            container = if (isSelected) colors.accent else colors.container,
+                            content = if (isSelected) MaterialTheme.colorScheme.surface else colors.onContainer,
+                        )
+                    }
                 }
             }
         }
@@ -290,6 +401,7 @@ private val CardIconMorph = Morph(MaterialShapes.Square, MaterialShapes.Cookie9S
 @Composable
 fun DocumentCard(
     document: Document,
+    pageInfo: PageInfo?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -359,7 +471,7 @@ fun DocumentCard(
                 Spacer(Modifier.size(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "$date · $size",
+                        text = listOfNotNull(date, size, pageInfo?.label).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

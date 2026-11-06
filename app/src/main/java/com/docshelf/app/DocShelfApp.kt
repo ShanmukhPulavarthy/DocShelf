@@ -3,6 +3,7 @@ package com.docshelf.app
 import android.app.Application
 import com.docshelf.app.data.DocumentRepository
 import com.docshelf.app.data.FileActions
+import com.docshelf.app.data.PageCounter
 import com.docshelf.app.data.SettingsRepository
 import com.docshelf.app.domain.AppSettings
 import com.docshelf.app.haptics.HapticsManager
@@ -28,6 +29,8 @@ class DocShelfApp : Application() {
         private set
     lateinit var fileActions: FileActions
         private set
+    lateinit var pageCounter: PageCounter
+        private set
 
     /**
      * Current settings. The first value is read synchronously, before any Activity starts,
@@ -43,6 +46,7 @@ class DocShelfApp : Application() {
         documentRepository = DocumentRepository(this)
         haptics = HapticsManager(this)
         fileActions = FileActions(this)
+        pageCounter = PageCounter(this)
         val initial = runBlocking { settingsRepository.current() }
         settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, initial)
         settings.onEach { haptics.enabled = it.hapticsEnabled }.launchIn(appScope)

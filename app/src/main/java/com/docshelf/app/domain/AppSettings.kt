@@ -25,4 +25,6 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val sort: SortOption = SortOption.Default,
     val hapticsEnabled: Boolean = true,
+    /** Top tabs in the user's order (press-and-hold a tab and drag to change it). */
+    val tabOrder: List<DocTab> = DocTab.entries,
 )

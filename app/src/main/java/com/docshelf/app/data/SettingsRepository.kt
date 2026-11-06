@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.docshelf.app.domain.AppSettings
+import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
 import com.docshelf.app.domain.ThemeMode
@@ -38,6 +39,14 @@ class SettingsRepository(context: Context) {
 
     suspend fun setHapticsEnabled(enabled: Boolean) = store.edit { it[HAPTICS] = enabled }
 
+    suspend fun setTabOrder(order: List<DocTab>) = store.edit { it[TAB_ORDER] = order.joinToString(",") { t -> t.name } }
+
+    /** Saved order; tabs added in newer versions are appended at the end. */
+    private fun parseTabOrder(value: String?): List<DocTab> {
+        val saved = value.orEmpty().split(',').mapNotNull { n -> DocTab.entries.firstOrNull { it.name == n } }.distinct()
+        return saved + DocTab.entries.filterNot { it in saved }
+    }
+
     private fun Preferences.toSettings(): AppSettings {
         val defaults = AppSettings()
         val field = enumOrNull<SortField>(this[SORT_FIELD])
@@ -49,6 +58,7 @@ class SettingsRepository(context: Context) {
                 SortOption(field, this[SORT_ASCENDING] ?: SortOption.defaultFor(field).ascending)
             },
             hapticsEnabled = this[HAPTICS] ?: defaults.hapticsEnabled,
+            tabOrder = parseTabOrder(this[TAB_ORDER]),
         )
     }
 
@@ -60,5 +70,6 @@ class SettingsRepository(context: Context) {
         val SORT_FIELD = stringPreferencesKey("sort_field")
         val SORT_ASCENDING = booleanPreferencesKey("sort_ascending")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
+        val TAB_ORDER = stringPreferencesKey("tab_order")
     }
 }

@@ -10,9 +10,12 @@ import com.docshelf.app.DocShelfApp
 import com.docshelf.app.data.DocumentRepository
 import com.docshelf.app.data.FileActionResult
 import com.docshelf.app.data.FileActions
+import com.docshelf.app.data.PageCounter
+import com.docshelf.app.data.PageInfo
 import com.docshelf.app.data.SettingsRepository
 import com.docshelf.app.domain.AppSettings
 import com.docshelf.app.domain.DocTab
+import com.docshelf.app.domain.DocType
 import com.docshelf.app.domain.Document
 import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
@@ -22,6 +25,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -48,6 +53,10 @@ data class HomeUiState(
     val sort: SortOption = SortOption.Default,
     /** Matching documents per tab, already filtered by the search and sorted. */
     val documentsByTab: Map<DocTab, List<Document>> = emptyMap(),
+    /** Tabs in the user's order. */
+    val tabOrder: List<DocTab> = DocTab.entries,
+    /** Increases each time the already-selected tab is tapped (list scrolls to the top). */
+    val scrollToTopRequest: Int = 0,
 ) {
     fun documentsFor(tab: DocTab): List<Document> = documentsByTab[tab].orEmpty()
     fun countFor(tab: DocTab): Int = documentsFor(tab).size
@@ -69,7 +78,15 @@ class HomeViewModel(
     private val documentRepository: DocumentRepository,
     private val haptics: HapticsManager,
     private val fileActions: FileActions,
+    private val pageCounter: PageCounter,
 ) : ViewModel() {
+
+    private val _pageInfo = MutableStateFlow<Map<Long, PageInfo>>(emptyMap())
+
+    /** Page / slide / sheet counts by document id; fills in gradually in the background. */
+    val pageInfo: StateFlow<Map<Long, PageInfo>> = _pageInfo.asStateFlow()
+    private var countJob: Job? = null
+    private val scrollToTop = MutableStateFlow(0)
 
     private val _events = Channel<HomeEvent>(Channel.BUFFERED)
     val events: Flow<HomeEvent> = _events.receiveAsFlow()
@@ -81,6 +98,7 @@ class HomeViewModel(
     private val refreshing = MutableStateFlow(false)
     private val selectedTab = MutableStateFlow(DocTab.Pdf)
     private val sort = settings.map { it.sort }.distinctUntilChanged()
+    private val tabOrder = settings.map { it.tabOrder }.distinctUntilChanged()
     private var loadJob: Job? = null
 
     private val _query = MutableStateFlow("")
@@ -94,7 +112,13 @@ class HomeViewModel(
         .distinctUntilChanged()
 
     val uiState: StateFlow<HomeUiState> =
-        combine(documents, refreshing, selectedTab, debouncedQuery, sort) { docs, isRefreshing, tab, q, sortOption ->
+        combine(
+            combine(documents, refreshing, selectedTab, ::Triple),
+            debouncedQuery,
+            sort,
+            tabOrder,
+            scrollToTop,
+        ) { (docs, isRefreshing, tab), q, sortOption, order, scrollRequest ->
             val sorted = docs.orEmpty()
                 .let { list -> if (q.isEmpty()) list else list.filter { it.name.contains(q, ignoreCase = true) } }
                 .sortedWith(sortOption.comparator())
@@ -105,10 +129,16 @@ class HomeViewModel(
                 activeQuery = q,
                 sort = sortOption,
                 documentsByTab = DocTab.entries.associateWith { t -> sorted.filter(t::matches) },
+                tabOrder = order,
+                scrollToTopRequest = scrollRequest,
             )
         }
             .flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(sort = settings.value.sort))
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                HomeUiState(sort = settings.value.sort, tabOrder = settings.value.tabOrder),
+            )
 
     /** Re-scans storage. [fromPull] shows the pull-to-refresh indicator. */
     fun refresh(fromPull: Boolean = false) {
@@ -125,6 +155,7 @@ class HomeViewModel(
                 emptyList()
             }
             documents.value = result
+            countPages(result)
             if (refreshing.value) {
                 // Let the expressive refresh indicator be seen instead of flickering.
                 delay((MIN_REFRESH_MS - (System.currentTimeMillis() - started)).coerceAtLeast(0))
@@ -133,10 +164,37 @@ class HomeViewModel(
         }
     }
 
+    /** Tapping the tab that is already open scrolls its list back to the top. */
     fun selectTab(tab: DocTab) {
-        if (tab == selectedTab.value) return
         haptics.tabSwitch()
-        selectedTab.value = tab
+        if (tab == selectedTab.value) scrollToTop.value++ else selectedTab.value = tab
+    }
+
+    /** Tab drag: started (press-and-hold), passed another tab, dropped. */
+    fun onTabDragStart() = haptics.longPress()
+    fun onTabDragSwap() = haptics.tabSwitch()
+    fun onTabDrop(order: List<DocTab>) {
+        haptics.confirm()
+        viewModelScope.launch { settingsRepository.setTabOrder(order) }
+    }
+
+    /** Shows cached counts at once, then reads the rest (PDFs and newest first). */
+    private fun countPages(docs: List<Document>) {
+        countJob?.cancel()
+        countJob = viewModelScope.launch {
+            _pageInfo.value = pageCounter.cached(docs)
+            val todo = docs.filter { pageCounter.canCount(it) && !pageCounter.isCached(it) }
+                .sortedWith(compareBy<Document> { it.type != DocType.Pdf }.thenByDescending { it.modifiedMillis })
+            val found = HashMap(_pageInfo.value)
+            try {
+                todo.forEachIndexed { i, doc ->
+                    pageCounter.count(doc)?.let { found[doc.id] = it }
+                    if (i % 8 == 7 || i == todo.lastIndex) _pageInfo.value = HashMap(found)
+                }
+            } finally {
+                withContext(NonCancellable) { pageCounter.save() }
+            }
+        }
     }
 
     /** Called right before a document is handed to a viewer app. */
@@ -219,7 +277,7 @@ class HomeViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as DocShelfApp
-                HomeViewModel(app.settings, app.settingsRepository, app.documentRepository, app.haptics, app.fileActions)
+                HomeViewModel(app.settings, app.settingsRepository, app.documentRepository, app.haptics, app.fileActions, app.pageCounter)
             }
         }
     }

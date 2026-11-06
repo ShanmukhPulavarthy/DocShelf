@@ -40,6 +40,20 @@ enum class DocType(
     Text(
         mimeTypes = setOf("text/plain"),
         extensions = setOf("txt"),
+    ),
+    Font(
+        mimeTypes = setOf(
+            "font/ttf",
+            "font/otf",
+            "font/sfnt",
+            "application/x-font-ttf",
+            "application/x-font-otf",
+            "application/x-font-opentype",
+            "application/x-font-truetype",
+            "application/font-sfnt",
+            "application/vnd.ms-opentype",
+        ),
+        extensions = setOf("ttf", "otf"),
     );
 
     companion object {
@@ -78,6 +92,8 @@ enum class DocType(
             "csv" -> "text/csv"
             "ods" -> "application/vnd.oasis.opendocument.spreadsheet"
             "txt" -> "text/plain"
+            "ttf" -> "font/ttf"
+            "otf" -> "font/otf"
             else -> null
         }
     }
@@ -90,7 +106,10 @@ enum class DocTab(val title: String, val type: DocType?) {
     PowerPoint("PowerPoint", DocType.PowerPoint),
     Excel("Excel", DocType.Excel),
     Text("Text", DocType.Text),
+    Fonts("Fonts", DocType.Font),
     All("All Docs", null);
 
-    fun matches(document: Document) = type == null || document.type == type
+    /** "All Docs" means documents, so fonts only appear in their own tab. */
+    fun matches(document: Document) =
+        if (type == null) document.type != DocType.Font else document.type == type
 }
