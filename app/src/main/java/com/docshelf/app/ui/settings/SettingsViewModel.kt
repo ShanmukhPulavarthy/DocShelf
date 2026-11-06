@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.docshelf.app.DocShelfApp
 import com.docshelf.app.data.SettingsRepository
 import com.docshelf.app.domain.AppSettings
+import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.domain.ThemeMode
 import com.docshelf.app.haptics.HapticsManager
 import com.docshelf.app.haptics.HapticsSource
@@ -48,6 +49,13 @@ class SettingsViewModel(
     }
 
     fun onBack() = haptics.menuAction()
+
+    fun onMenuOpen() = haptics.menuAction()
+
+    fun setSwipe(right: SwipeAction, left: SwipeAction) {
+        haptics.themeSelect()
+        viewModelScope.launch { repository.setSwipeActions(right, left) }
+    }
 
     /** One tap on the name in About. */
     fun onSignatureTap() = haptics.lightTap()

@@ -25,6 +25,7 @@ import com.docshelf.app.domain.parseKeywords
 import com.docshelf.app.domain.suggestFolders
 import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
+import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.domain.comparator
 import com.docshelf.app.haptics.HapticsManager
 import kotlin.coroutines.cancellation.CancellationException
@@ -74,7 +75,21 @@ data class HomeUiState(
     val suggestions: List<FolderSuggestion> = emptyList(),
     /** The folder being viewed, or null. */
     val openFolder: FolderEntry? = null,
+    /** Multi-select (Gmail style). Empty = not selecting. */
+    val selectedIds: Set<Long> = emptySet(),
+    val swipeRight: SwipeAction = SwipeAction.Rename,
+    val swipeLeft: SwipeAction = SwipeAction.Delete,
 ) {
+    val isSelecting: Boolean get() = selectedIds.isNotEmpty()
+
+    /** Documents visible right now (what "Select all" selects). */
+    fun visibleDocuments(): List<Document> = when {
+        openFolder != null -> openFolder.documents
+        selectedTab == DocTab.Starred -> (starred + frequent).distinctBy { it.id }
+        selectedTab == DocTab.Folders -> emptyList()
+        else -> documentsFor(selectedTab)
+    }
+
     fun documentsFor(tab: DocTab): List<Document> = documentsByTab[tab].orEmpty()
     fun countFor(tab: DocTab): Int = when (tab) {
         DocTab.Starred -> starred.size
@@ -88,7 +103,7 @@ data class FolderEntry(val folder: Folder, val documents: List<Document>)
 /** One-off things the screen shows or launches. */
 sealed interface HomeEvent {
     /** Snackbar; [undo] is set when the file can be restored from the trash. */
-    data class Message(val text: String, val undo: Document? = null) : HomeEvent
+    data class Message(val text: String, val undo: List<Document>? = null) : HomeEvent
 
     /** Android asks the user to confirm; [doneMessage] is shown if they agree. */
     data class Consent(val intentSender: IntentSender, val doneMessage: String) : HomeEvent
@@ -106,6 +121,8 @@ class HomeViewModel(
 ) : ViewModel() {
 
     private val openFolderId = MutableStateFlow<String?>(null)
+    private val selection = MutableStateFlow<Set<Long>>(emptySet())
+    private val swipes = settings.map { it.swipeRight to it.swipeLeft }.distinctUntilChanged()
 
     private val _pageInfo = MutableStateFlow<Map<Long, PageInfo>>(emptyMap())
 
@@ -142,9 +159,9 @@ class HomeViewModel(
             combine(documents, refreshing, selectedTab, ::Triple),
             combine(debouncedQuery, sort, tabOrder, ::Triple),
             scrollToTop,
-            shelf.data,
+            combine(shelf.data, selection, swipes, ::Triple),
             openFolderId,
-        ) { (docs, isRefreshing, tab), (q, sortOption, order), scrollRequest, shelfData, folderId ->
+        ) { (docs, isRefreshing, tab), (q, sortOption, order), scrollRequest, (shelfData, selected, swipe), folderId ->
             val all = docs.orEmpty().sortedWith(sortOption.comparator())
             val sorted = if (q.isEmpty()) all else all.filter { it.name.contains(q, ignoreCase = true) }
             val byId = all.associateBy { it.id }
@@ -167,6 +184,9 @@ class HomeViewModel(
                 },
                 suggestions = if (q.isEmpty() && docs != null) suggestFolders(all, shelfData) else emptyList(),
                 openFolder = folders.firstOrNull { it.folder.id == folderId },
+                selectedIds = selected.filterTo(HashSet()) { it in byId },
+                swipeRight = swipe.first,
+                swipeLeft = swipe.second,
                 isLoading = docs == null,
                 isRefreshing = isRefreshing,
                 selectedTab = tab,
@@ -211,7 +231,12 @@ class HomeViewModel(
     /** Tapping the tab that is already open scrolls its list back to the top. */
     fun selectTab(tab: DocTab) {
         haptics.tabSwitch()
-        if (tab == selectedTab.value) scrollToTop.value++ else selectedTab.value = tab
+        if (tab == selectedTab.value) {
+            scrollToTop.value++
+        } else {
+            selection.value = emptySet()
+            selectedTab.value = tab
+        }
     }
 
     /** Tab drag: started (press-and-hold), passed another tab, dropped. */
@@ -258,23 +283,25 @@ class HomeViewModel(
 
     fun openFolder(folder: Folder) {
         haptics.cardOpen()
+        selection.value = emptySet()
         openFolderId.value = folder.id
     }
 
     fun closeFolder() {
+        selection.value = emptySet()
         openFolderId.value = null
     }
 
     /** Keywords given → smart folder; none → normal folder. [addDoc] goes straight in. */
-    fun createFolder(name: String, keywordsText: String, addDoc: Document? = null) {
+    fun createFolder(name: String, keywordsText: String, addDocs: List<Document> = emptyList()) {
         val keywords = parseKeywords(keywordsText)
         val finalName = name.trim().ifEmpty { keywords.firstOrNull() ?: "New folder" }
         haptics.confirm()
-        shelf.createFolder(finalName, keywords, setOfNotNull(addDoc?.id))
+        shelf.createFolder(finalName, keywords, addDocs.map { it.id }.toSet())
         _events.trySend(
             HomeEvent.Message(
                 when {
-                    addDoc != null -> "Added to “$finalName”"
+                    addDocs.isNotEmpty() -> "Added to “$finalName”"
                     keywords.isEmpty() -> "Folder “$finalName” created"
                     else -> "Smart folder “$finalName” created"
                 },
@@ -360,14 +387,84 @@ class HomeViewModel(
             handle(
                 result = fileActions.delete(document),
                 doneMessage = if (trash) "Moved “${document.name}” to the trash" else "Deleted “${document.name}”",
-                undo = document.takeIf { trash },
+                undo = listOf(document).takeIf { trash },
             )
         }
     }
 
-    fun restore(document: Document) {
-        viewModelScope.launch { handle(fileActions.restore(document), "Restored “${document.name}”") }
+    fun restore(documents: List<Document>) {
+        viewModelScope.launch {
+            val message = if (documents.size == 1) "Restored “${documents[0].name}”" else "Restored ${documents.size} files"
+            handle(fileActions.restoreMany(documents), message)
+        }
     }
+
+    /** Swipe-to-delete: straight to the trash with Undo (no dialog), like Gmail. */
+    fun deleteNow(document: Document) = delete(document)
+
+    // ---- Multi-select ---------------------------------------------------------------------
+
+    fun toggleSelected(document: Document) {
+        haptics.tabSwitch()
+        selection.value = selection.value.let { if (document.id in it) it - document.id else it + document.id }
+    }
+
+    fun selectAll(documents: List<Document>) {
+        haptics.menuAction()
+        selection.value = selection.value + documents.map { it.id }
+    }
+
+    fun clearSelection() {
+        if (selection.value.isEmpty()) return
+        haptics.menuAction()
+        selection.value = emptySet()
+    }
+
+    fun selectedDocuments(): List<Document> {
+        val ids = selection.value
+        return documents.value.orEmpty().filter { it.id in ids }
+    }
+
+    fun deleteSelected() {
+        val docs = selectedDocuments()
+        if (docs.isEmpty()) return
+        selection.value = emptySet()
+        viewModelScope.launch {
+            val trash = fileActions.hasTrash
+            val ids = docs.map { it.id }.toSet()
+            documents.value = documents.value?.filterNot { it.id in ids }
+            val n = docs.size
+            handle(
+                result = fileActions.deleteMany(docs),
+                doneMessage = if (trash) "Moved $n ${if (n == 1) "file" else "files"} to the trash" else "Deleted $n ${if (n == 1) "file" else "files"}",
+                undo = docs.takeIf { trash },
+            )
+        }
+    }
+
+    /** Stars all selected files, or unstars them if they are all starred already. */
+    fun starSelected() {
+        val ids = selection.value
+        if (ids.isEmpty()) return
+        val allStarred = ids.all { it in shelf.data.value.starred }
+        haptics.confirm()
+        ids.forEach { id -> if ((id in shelf.data.value.starred) == allStarred) shelf.toggleStar(id) }
+        selection.value = emptySet()
+        _events.trySend(HomeEvent.Message(if (allStarred) "Removed ${ids.size} from Starred" else "Starred ${ids.size} ${if (ids.size == 1) "file" else "files"}"))
+    }
+
+    fun setManyInFolder(folder: Folder, docs: List<Document>, inFolder: Boolean) {
+        haptics.menuAction()
+        docs.forEach { shelf.setInFolder(folder.id, it.id, inFolder) }
+        val n = docs.size
+        _events.trySend(
+            HomeEvent.Message(
+                if (inFolder) "Added $n ${if (n == 1) "file" else "files"} to “${folder.name}”" else "Removed $n from “${folder.name}”",
+            ),
+        )
+    }
+
+    fun onSwipeThreshold() = haptics.tabSwitch()
 
     /** The system confirmation dialog closed. */
     fun onConsentResult(approved: Boolean, doneMessage: String) {
@@ -378,7 +475,7 @@ class HomeViewModel(
         refresh()
     }
 
-    private fun handle(result: FileActionResult, doneMessage: String, undo: Document? = null) {
+    private fun handle(result: FileActionResult, doneMessage: String, undo: List<Document>? = null) {
         when (result) {
             FileActionResult.Done -> {
                 haptics.confirm()

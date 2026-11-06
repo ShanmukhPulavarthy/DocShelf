@@ -21,6 +21,17 @@ data class SortOption(val field: SortField, val ascending: Boolean) {
     }
 }
 
+/** What a horizontal swipe on a document does (chosen in Settings). */
+enum class SwipeAction(val label: String) {
+    None("Nothing"),
+    Delete("Delete"),
+    Rename("Rename"),
+    Share("Share"),
+    Star("Star / unstar"),
+    AddToFolder("Add to folder"),
+    Info("File info"),
+}
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val sort: SortOption = SortOption.Default,
@@ -29,4 +40,8 @@ data class AppSettings(
     val tabOrder: List<DocTab> = DocTab.entries,
     /** About → "Made by" name font: false = Camphiont, true = Phantasmagoria (easter egg). */
     val altSignature: Boolean = false,
+    /** Swipe right (start → end). */
+    val swipeRight: SwipeAction = SwipeAction.Rename,
+    /** Swipe left (end → start). */
+    val swipeLeft: SwipeAction = SwipeAction.Delete,
 )

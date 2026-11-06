@@ -69,103 +69,10 @@ enum class DocumentAction(val label: String, @DrawableRes val icon: Int) {
     Share("Share", R.drawable.ic_share),
     AddToFolder("Add to folder", R.drawable.ic_create_new_folder),
     RemoveFromFolder("Remove from this folder", R.drawable.ic_close),
+    Select("Select", R.drawable.ic_check),
     Rename("Rename", R.drawable.ic_edit),
     Info("File info", R.drawable.ic_info),
     Delete("Delete", R.drawable.ic_delete),
-}
-
-private val StarAmber = Color(0xFFE8A000)
-
-/** Bottom sheet shown after press-and-hold on a document. */
-@Composable
-fun DocumentActionsSheet(
-    document: Document,
-    isStarred: Boolean,
-    /** Shown inside a folder the document was added to by hand. */
-    canRemoveFromFolder: Boolean,
-    onAction: (DocumentAction) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            DocumentHeader(document, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 24.dp))
-            val actions = DocumentAction.entries.filter {
-                when (it) {
-                    DocumentAction.Star -> !isStarred
-                    DocumentAction.Unstar -> isStarred
-                    DocumentAction.RemoveFromFolder -> canRemoveFromFolder
-                    else -> true
-                }
-            }
-            actions.forEach { action ->
-                val isDelete = action == DocumentAction.Delete
-                ActionRow(
-                    icon = action.icon,
-                    label = action.label,
-                    tint = when {
-                        isDelete -> MaterialTheme.colorScheme.error
-                        action == DocumentAction.Unstar -> StarAmber
-                        else -> MaterialTheme.colorScheme.onSurface
-                    },
-                    container = if (isDelete) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    },
-                    onClick = {
-                        // Close the sheet first so dialogs and the share chooser open cleanly.
-                        scope.launch { sheetState.hide() }.invokeOnCompletion { onAction(action) }
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DocumentHeader(document: Document, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val colors = docColors(document.type)
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(48.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(colors.container),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(document.type.iconRes()), null, tint = colors.accent, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(document.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                "${document.label} · ${Formatter.formatShortFileSize(context, document.sizeBytes)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ActionRow(@DrawableRes icon: Int, label: String, tint: Color, container: Color, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(40.dp).background(container, RoundedCornerShape(14.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(16.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium, color = tint)
-    }
 }
 
 /** Rename: edits the name only; the extension stays so the file keeps opening correctly. */
@@ -219,7 +126,7 @@ fun RenameDialog(
 
 @Composable
 fun DeleteDialog(
-    document: Document,
+    documents: List<Document>,
     hasTrash: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -229,11 +136,13 @@ fun DeleteDialog(
         icon = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
         title = { Text(if (hasTrash) "Move to trash?" else "Delete permanently?") },
         text = {
+            val what = if (documents.size == 1) "“${documents[0].name}”" else "${documents.size} files"
+            val it = if (documents.size == 1) "it" else "them"
             Text(
                 if (hasTrash) {
-                    "“${document.name}” will be moved to the system trash. Android keeps it there for 30 days, so you can still restore it."
+                    "$what will be moved to the system trash. Android keeps $it there for 30 days, so you can still restore $it."
                 } else {
-                    "“${document.name}” will be deleted from the phone. Android 10 and older have no trash, so this can't be undone."
+                    "$what will be deleted from the phone. Android 10 and older have no trash, so this can't be undone."
                 },
             )
         },
@@ -313,6 +222,26 @@ fun Context.openDocument(document: Document): OpenResult = launch(viewIntent(doc
 /** Always shows the system "Open with" list, even when a default app is set. */
 fun Context.openDocumentWith(document: Document): OpenResult =
     launch(Intent.createChooser(viewIntent(document), "Open with"))
+
+/** Shares several files in one go (system list of every app that accepts them). */
+fun Context.shareDocuments(documents: List<Document>): OpenResult {
+    if (documents.size == 1) return shareDocument(documents[0])
+    val mimes = documents.map { it.mimeType }.distinct()
+    val type = when {
+        mimes.size == 1 -> mimes[0]
+        mimes.map { it.substringBefore('/') }.distinct().size == 1 -> mimes[0].substringBefore('/') + "/*"
+        else -> "*/*"
+    }
+    val uris = ArrayList(documents.map { it.uri })
+    val send = Intent(Intent.ACTION_SEND_MULTIPLE)
+        .setType(type)
+        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    send.clipData = ClipData.newUri(contentResolver, documents[0].name, uris[0]).apply {
+        uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+    }
+    return launch(Intent.createChooser(send, "Share ${documents.size} files"))
+}
 
 /** System "Share with" list: every app that accepts this file type is shown. */
 fun Context.shareDocument(document: Document): OpenResult {

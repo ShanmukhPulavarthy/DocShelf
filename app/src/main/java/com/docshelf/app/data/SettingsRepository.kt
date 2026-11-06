@@ -12,6 +12,7 @@ import com.docshelf.app.domain.AppSettings
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
+import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.domain.ThemeMode
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +40,11 @@ class SettingsRepository(context: Context) {
 
     suspend fun setHapticsEnabled(enabled: Boolean) = store.edit { it[HAPTICS] = enabled }
 
+    suspend fun setSwipeActions(right: SwipeAction, left: SwipeAction) = store.edit {
+        it[SWIPE_RIGHT] = right.name
+        it[SWIPE_LEFT] = left.name
+    }
+
     suspend fun setAltSignature(alt: Boolean) = store.edit { it[ALT_SIGNATURE] = alt }
 
     suspend fun setTabOrder(order: List<DocTab>) = store.edit { it[TAB_ORDER] = order.joinToString(",") { t -> t.name } }
@@ -62,6 +68,8 @@ class SettingsRepository(context: Context) {
             hapticsEnabled = this[HAPTICS] ?: defaults.hapticsEnabled,
             tabOrder = parseTabOrder(this[TAB_ORDER]),
             altSignature = this[ALT_SIGNATURE] ?: false,
+            swipeRight = enumOrNull<SwipeAction>(this[SWIPE_RIGHT]) ?: defaults.swipeRight,
+            swipeLeft = enumOrNull<SwipeAction>(this[SWIPE_LEFT]) ?: defaults.swipeLeft,
         )
     }
 
@@ -75,5 +83,7 @@ class SettingsRepository(context: Context) {
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
         val TAB_ORDER = stringPreferencesKey("tab_order")
         val ALT_SIGNATURE = booleanPreferencesKey("alt_signature")
+        val SWIPE_RIGHT = stringPreferencesKey("swipe_right")
+        val SWIPE_LEFT = stringPreferencesKey("swipe_left")
     }
 }

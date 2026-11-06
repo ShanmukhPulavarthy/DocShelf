@@ -96,11 +96,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun StarredContent(
     state: HomeUiState,
-    pageInfo: Map<Long, PageInfo>,
+    controller: DocumentListController,
     listState: LazyListState,
     bottomPadding: Dp,
-    onOpen: (Document) -> Unit,
-    onLongPress: (Document) -> Unit,
 ) {
     LazyColumn(
         state = listState,
@@ -123,13 +121,13 @@ fun StarredContent(
         if (state.starred.isNotEmpty()) {
             item(key = "h-starred") { SectionHeader(R.drawable.ic_star, "Starred", state.starred.size) }
             items(state.starred, key = { "s${it.id}" }) { doc ->
-                DocumentCard(doc, pageInfo[doc.id], { onOpen(doc) }, { onLongPress(doc) }, Modifier.animateItem())
+                DocumentItem(doc, controller, Modifier.animateItem())
             }
         }
         if (state.frequent.isNotEmpty()) {
             item(key = "h-frequent") { SectionHeader(R.drawable.ic_trending_up, "Frequently opened", null) }
             items(state.frequent, key = { "f${it.id}" }) { doc ->
-                DocumentCard(doc, pageInfo[doc.id], { onOpen(doc) }, { onLongPress(doc) }, Modifier.animateItem())
+                DocumentItem(doc, controller, Modifier.animateItem())
             }
         }
     }
@@ -414,12 +412,12 @@ private fun KeywordChips(keywords: List<String>) {
 @Composable
 fun FolderDetail(
     entry: FolderEntry,
-    pageInfo: Map<Long, PageInfo>,
+    controller: DocumentListController,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onOpen: (Document) -> Unit,
-    onLongPress: (Document) -> Unit,
+    /** Shown instead of the folder header while selecting files. */
+    selectionBar: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val folder = entry.folder
@@ -427,7 +425,7 @@ fun FolderDetail(
     val listState = rememberLazyListState()
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.statusBarsPadding()) {
-            Row(
+            if (selectionBar != null) selectionBar() else Row(
                 Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -492,7 +490,7 @@ fun FolderDetail(
                     }
                 } else {
                     items(entry.documents, key = { it.id }) { doc ->
-                        DocumentCard(doc, pageInfo[doc.id], { onOpen(doc) }, { onLongPress(doc) }, Modifier.animateItem())
+                        DocumentItem(doc, controller, Modifier.animateItem())
                     }
                 }
             }
@@ -507,7 +505,7 @@ fun FolderDetail(
 @Composable
 fun FolderEditorSheet(
     editing: Folder?,
-    addingDocument: Document?,
+    addingDocuments: List<Document>,
     countMatches: (String) -> Int,
     onSave: (name: String, keywords: String) -> Unit,
     onDismiss: () -> Unit,
@@ -571,9 +569,9 @@ fun FolderEditorSheet(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (addingDocument != null) {
+            if (addingDocuments.isNotEmpty()) {
                 Text(
-                    "“${addingDocument.name}” will be added to it.",
+                    if (addingDocuments.size == 1) "“${addingDocuments[0].name}” will be added to it." else "${addingDocuments.size} files will be added to it.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -595,7 +593,7 @@ fun FolderEditorSheet(
 
 @Composable
 fun AddToFolderSheet(
-    document: Document,
+    documents: List<Document>,
     folders: List<FolderEntry>,
     onToggle: (Folder, Boolean) -> Unit,
     onNewFolder: () -> Unit,
@@ -611,7 +609,7 @@ fun AddToFolderSheet(
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
             Text(
-                document.name,
+                if (documents.size == 1) documents[0].name else "${documents.size} files",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -621,8 +619,9 @@ fun AddToFolderSheet(
             HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 24.dp))
             folders.forEach { entry ->
                 val folder = entry.folder
-                val byKeyword = folder.matchesKeywords(document.name)
-                val checked = byKeyword || document.id in folder.docIds
+                // Ticked when every file is in it; locked when they are all in by keyword.
+                val byKeyword = documents.all { folder.matchesKeywords(it.name) }
+                val checked = documents.all { folder.contains(it) }
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -636,7 +635,7 @@ fun AddToFolderSheet(
                         Text(folder.name, style = MaterialTheme.typography.titleMedium)
                         if (byKeyword) {
                             Text(
-                                "In it automatically (name matches a keyword)",
+                                if (documents.size == 1) "In it automatically (name matches a keyword)" else "All in it automatically (keyword)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

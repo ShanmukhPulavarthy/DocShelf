@@ -95,6 +95,50 @@ class FileActions(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setTrashed(document.uri, true) else deleteLegacy(document)
     }
 
+    /**
+     * Several files at once (multi-select). Android 11+: trash each directly; any the phone won't
+     * let us trash directly are collected into ONE system confirmation.
+     */
+    suspend fun deleteMany(documents: List<Document>): FileActionResult = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            val failed = documents.map { deleteLegacy(it) }.filterIsInstance<FileActionResult.Failed>()
+            return@withContext if (failed.isEmpty()) FileActionResult.Done else failed.first()
+        }
+        setTrashedMany(documents.map { it.uri }, true)
+    }
+
+    suspend fun restoreMany(documents: List<Document>): FileActionResult = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            setTrashedMany(documents.map { it.uri }, false)
+        } else {
+            FileActionResult.Failed("Android 10 and older have no trash")
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun setTrashedMany(uris: List<Uri>, trashed: Boolean): FileActionResult {
+        val needConsent = uris.filter { trySetTrashed(it, trashed) == 0 }
+        if (needConsent.isEmpty()) return FileActionResult.Done
+        return try {
+            FileActionResult.NeedsConsent(MediaStore.createTrashRequest(resolver, needConsent, trashed).intentSender)
+        } catch (_: Exception) {
+            FileActionResult.Failed(if (trashed) "Couldn't move some files to the trash" else "Couldn't restore some files")
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun trySetTrashed(uri: Uri, trashed: Boolean): Int {
+        val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, if (trashed) 1 else 0) }
+        val extras = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
+        return try {
+            resolver.update(uri, values, extras)
+        } catch (_: SecurityException) {
+            0
+        } catch (_: IllegalArgumentException) {
+            0
+        }
+    }
+
     /** Takes a file back out of the system trash (Undo). Android 11+ only. */
     suspend fun restore(document: Document): FileActionResult = withContext(Dispatchers.IO) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -106,16 +150,7 @@ class FileActions(context: Context) {
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun setTrashed(uri: Uri, trashed: Boolean): FileActionResult {
-        val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_TRASHED, if (trashed) 1 else 0) }
-        val extras = Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE) }
-        val updated = try {
-            resolver.update(uri, values, extras)
-        } catch (_: SecurityException) {
-            0
-        } catch (_: IllegalArgumentException) {
-            0
-        }
-        if (updated > 0) return FileActionResult.Done
+        if (trySetTrashed(uri, trashed) > 0) return FileActionResult.Done
         // Not allowed directly on this phone: let Android ask the user.
         return try {
             FileActionResult.NeedsConsent(MediaStore.createTrashRequest(resolver, listOf(uri), trashed).intentSender)

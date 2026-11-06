@@ -73,6 +73,7 @@ import com.docshelf.app.data.PageInfo
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.Document
 import com.docshelf.app.domain.Folder
+import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.ui.components.EmptyState
 import com.docshelf.app.ui.permission.PermissionContent
 import com.docshelf.app.ui.permission.rememberStorageAccessState
@@ -85,7 +86,7 @@ import kotlinx.coroutines.launch
 /** What the create/edit folder sheet is doing. */
 private sealed interface FolderForm {
     /** "+" button, or "New folder" from Add to folder ([addDocument] goes straight in). */
-    data class Create(val addDocument: Document? = null) : FolderForm
+    data class Create(val addDocuments: List<Document> = emptyList()) : FolderForm
 
     data class Edit(val folder: Folder) : FolderForm
 }
@@ -105,11 +106,11 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
 
     // Press-and-hold menus, sheets and dialogs.
-    var sheetFor by remember { mutableStateOf<Document?>(null) }
+    var menuFor by remember { mutableStateOf<Document?>(null) }
     var renameFor by remember { mutableStateOf<Document?>(null) }
-    var deleteFor by remember { mutableStateOf<Document?>(null) }
+    var deleteFor by remember { mutableStateOf<List<Document>?>(null) }
     var infoFor by remember { mutableStateOf<Document?>(null) }
-    var addToFolderFor by remember { mutableStateOf<Document?>(null) }
+    var addToFolderFor by remember { mutableStateOf<List<Document>?>(null) }
     var folderForm by remember { mutableStateOf<FolderForm?>(null) }
     var folderSheetFor by remember { mutableStateOf<Folder?>(null) }
     var deleteFolderFor by remember { mutableStateOf<Folder?>(null) }
@@ -148,7 +149,78 @@ fun HomeScreen(
     val onLongPress: (Document) -> Unit = { document ->
         focusManager.clearFocus()
         viewModel.onLongPress()
-        sheetFor = document
+        menuFor = document
+    }
+
+    fun onAction(document: Document, action: DocumentAction) {
+        menuFor = null
+        viewModel.onMenuAction()
+        val inFolder = state.openFolder?.folder
+        when (action) {
+            DocumentAction.Star, DocumentAction.Unstar -> viewModel.toggleStar(document)
+            DocumentAction.OpenWith -> showResult(context.openDocumentWith(document), document)
+            DocumentAction.Share -> showResult(context.shareDocument(document), document)
+            DocumentAction.AddToFolder -> addToFolderFor = listOf(document)
+            DocumentAction.RemoveFromFolder -> inFolder?.let { viewModel.setInFolder(it, document, false) }
+            DocumentAction.Select -> viewModel.toggleSelected(document)
+            DocumentAction.Rename -> renameFor = document
+            DocumentAction.Info -> infoFor = document
+            DocumentAction.Delete -> deleteFor = listOf(document)
+        }
+    }
+
+    fun onSwipe(document: Document, action: SwipeAction) {
+        when (action) {
+            SwipeAction.None -> Unit
+            // With a trash, delete at once and offer Undo; without one, ask first.
+            SwipeAction.Delete -> if (viewModel.hasTrash) viewModel.deleteNow(document) else deleteFor = listOf(document)
+            SwipeAction.Rename -> renameFor = document
+            SwipeAction.Share -> showResult(context.shareDocument(document), document)
+            SwipeAction.Star -> viewModel.toggleStar(document)
+            SwipeAction.AddToFolder -> addToFolderFor = listOf(document)
+            SwipeAction.Info -> infoFor = document
+        }
+    }
+
+    val controller = DocumentListController(
+        pageInfo = pageInfo,
+        selectedIds = state.selectedIds,
+        starredIds = state.starredIds,
+        currentFolder = state.openFolder?.folder,
+        menuFor = menuFor?.id,
+        swipeRight = state.swipeRight,
+        swipeLeft = state.swipeLeft,
+        onOpen = onOpen,
+        onLongPress = onLongPress,
+        onToggleSelect = viewModel::toggleSelected,
+        onMenuDismiss = { menuFor = null },
+        onAction = ::onAction,
+        onSwipe = ::onSwipe,
+        onSwipeThreshold = viewModel::onSwipeThreshold,
+    )
+
+    val selectionBar: @Composable () -> Unit = {
+        val selectedDocs = state.selectedIds
+        SelectionBar(
+            count = selectedDocs.size,
+            allStarred = selectedDocs.all { it in state.starredIds },
+            onClose = viewModel::clearSelection,
+            onSelectAll = { viewModel.selectAll(state.visibleDocuments()) },
+            onStar = viewModel::starSelected,
+            onAddToFolder = {
+                viewModel.onMenuAction()
+                addToFolderFor = viewModel.selectedDocuments()
+            },
+            onShare = {
+                viewModel.onMenuAction()
+                val docs = viewModel.selectedDocuments()
+                if (docs.isNotEmpty()) showResult(context.shareDocuments(docs), docs[0])
+            },
+            onDelete = {
+                viewModel.onMenuAction()
+                deleteFor = viewModel.selectedDocuments().takeIf { it.isNotEmpty() }
+            },
+        )
     }
 
     LaunchedEffect(viewModel) {
@@ -161,7 +233,7 @@ fun HomeScreen(
                         actionLabel = if (event.undo != null) "Undo" else null,
                         duration = if (event.undo != null) SnackbarDuration.Long else SnackbarDuration.Short,
                     )
-                    if (result == SnackbarResult.ActionPerformed) event.undo?.let(viewModel::restore)
+                    if (result == SnackbarResult.ActionPerformed) event.undo?.let { viewModel.restore(it) }
                 }
                 is HomeEvent.Consent -> {
                     consentMessage = event.doneMessage
@@ -184,7 +256,7 @@ fun HomeScreen(
             snackbarHost = { if (state.openFolder == null) SnackbarHost(snackbarHost) },
             floatingActionButton = {
                 AnimatedVisibility(
-                    visible = showMain,
+                    visible = showMain && !state.isSelecting,
                     enter = scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
                     exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
                 ) {
@@ -202,7 +274,10 @@ fun HomeScreen(
             },
             topBar = {
                 Column(Modifier.statusBarsPadding()) {
-                    if (access.isGranted) {
+                    if (access.isGranted && state.isSelecting && state.openFolder == null) {
+                        selectionBar()
+                    }
+                    if (access.isGranted && !(state.isSelecting && state.openFolder == null)) {
                         SearchRow(
                             query = query,
                             placeholder = when (state.selectedTab) {
@@ -215,6 +290,8 @@ fun HomeScreen(
                             onClear = viewModel::clearQuery,
                             onOpenSettings = onOpenSettings,
                         )
+                    }
+                    if (access.isGranted) {
                         DocTabRow(
                             order = state.tabOrder,
                             selected = state.selectedTab,
@@ -240,12 +317,10 @@ fun HomeScreen(
                 state.isLoading -> FirstScanContent(contentModifier)
                 else -> TabContent(
                     state = state,
-                    pageInfo = pageInfo,
+                    controller = controller,
                     bottomPadding = padding.calculateBottomPadding(),
                     onRefresh = { viewModel.refresh(fromPull = true) },
                     onRefreshThreshold = viewModel::onRefreshThresholdReached,
-                    onOpen = onOpen,
-                    onLongPress = onLongPress,
                     onOpenFolder = viewModel::openFolder,
                     onFolderLongPress = { folderSheetFor = it },
                     onApproveSuggestion = viewModel::approveSuggestion,
@@ -261,6 +336,8 @@ fun HomeScreen(
         // One folder, full screen, sliding in over the tabs.
         val openFolder = state.openFolder
         BackHandler(enabled = openFolder != null) { viewModel.closeFolder() }
+        // Registered later, so back first leaves selection mode, then the folder.
+        BackHandler(enabled = state.isSelecting) { viewModel.clearSelection() }
         val motion = MaterialTheme.motionScheme
         AnimatedContent(
             targetState = openFolder?.folder?.id,
@@ -275,12 +352,11 @@ fun HomeScreen(
                 Box(Modifier.fillMaxSize()) {
                     FolderDetail(
                         entry = entry,
-                        pageInfo = pageInfo,
+                        controller = controller,
                         onBack = viewModel::closeFolder,
                         onEdit = { folderForm = FolderForm.Edit(entry.folder) },
                         onDelete = { deleteFolderFor = entry.folder },
-                        onOpen = onOpen,
-                        onLongPress = onLongPress,
+                        selectionBar = if (state.isSelecting) selectionBar else null,
                     )
                     SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                 }
@@ -288,38 +364,21 @@ fun HomeScreen(
         }
     }
 
-    sheetFor?.let { document ->
-        val inFolder = state.openFolder?.folder
-        DocumentActionsSheet(
-            document = document,
-            isStarred = document.id in state.starredIds,
-            canRemoveFromFolder = inFolder != null && document.id in inFolder.docIds,
-            onDismiss = { sheetFor = null },
-            onAction = { action ->
-                sheetFor = null
-                viewModel.onMenuAction()
-                when (action) {
-                    DocumentAction.Star, DocumentAction.Unstar -> viewModel.toggleStar(document)
-                    DocumentAction.OpenWith -> showResult(context.openDocumentWith(document), document)
-                    DocumentAction.Share -> showResult(context.shareDocument(document), document)
-                    DocumentAction.AddToFolder -> addToFolderFor = document
-                    DocumentAction.RemoveFromFolder -> inFolder?.let { viewModel.setInFolder(it, document, false) }
-                    DocumentAction.Rename -> renameFor = document
-                    DocumentAction.Info -> infoFor = document
-                    DocumentAction.Delete -> deleteFor = document
-                }
-            },
-        )
-    }
-    addToFolderFor?.let { document ->
+    addToFolderFor?.let { docs ->
         // Read the folders without the search filter, so every folder is listed.
         AddToFolderSheet(
-            document = document,
+            documents = docs,
             folders = viewModel.allFolders(),
-            onToggle = { folder, add -> viewModel.setInFolder(folder, document, add) },
+            onToggle = { folder, add ->
+                if (docs.size == 1) viewModel.setInFolder(folder, docs[0], add) else viewModel.setManyInFolder(folder, docs, add)
+                if (docs.size > 1) {
+                    addToFolderFor = null
+                    viewModel.clearSelection()
+                }
+            },
             onNewFolder = {
                 addToFolderFor = null
-                folderForm = FolderForm.Create(addDocument = document)
+                folderForm = FolderForm.Create(addDocuments = docs)
             },
             onDismiss = { addToFolderFor = null },
         )
@@ -327,12 +386,15 @@ fun HomeScreen(
     folderForm?.let { form ->
         FolderEditorSheet(
             editing = (form as? FolderForm.Edit)?.folder,
-            addingDocument = (form as? FolderForm.Create)?.addDocument,
+            addingDocuments = (form as? FolderForm.Create)?.addDocuments.orEmpty(),
             countMatches = viewModel::countMatches,
             onSave = { name, keywords ->
                 folderForm = null
                 when (form) {
-                    is FolderForm.Create -> viewModel.createFolder(name, keywords, form.addDocument)
+                    is FolderForm.Create -> {
+                        viewModel.createFolder(name, keywords, form.addDocuments)
+                        viewModel.clearSelection()
+                    }
                     is FolderForm.Edit -> viewModel.updateFolder(form.folder, name, keywords)
                 }
             },
@@ -380,13 +442,13 @@ fun HomeScreen(
             onDismiss = { renameFor = null },
         )
     }
-    deleteFor?.let { document ->
+    deleteFor?.let { docs ->
         DeleteDialog(
-            document = document,
+            documents = docs,
             hasTrash = viewModel.hasTrash,
             onConfirm = {
                 deleteFor = null
-                viewModel.delete(document)
+                if (state.isSelecting) viewModel.deleteSelected() else viewModel.delete(docs[0])
             },
             onDismiss = { deleteFor = null },
         )
@@ -454,12 +516,10 @@ private fun FirstScanContent(modifier: Modifier = Modifier) {
 @Composable
 private fun TabContent(
     state: HomeUiState,
-    pageInfo: Map<Long, PageInfo>,
+    controller: DocumentListController,
     bottomPadding: Dp,
     onRefresh: () -> Unit,
     onRefreshThreshold: () -> Unit,
-    onOpen: (Document) -> Unit,
-    onLongPress: (Document) -> Unit,
     onOpenFolder: (Folder) -> Unit,
     onFolderLongPress: (Folder) -> Unit,
     onApproveSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
@@ -512,7 +572,7 @@ private fun TabContent(
                     LaunchedEffect(state.scrollToTopRequest) {
                         if (state.scrollToTopRequest > 0 && tab == state.selectedTab) listState.animateScrollToItem(0)
                     }
-                    StarredContent(state, pageInfo, listState, bottomPadding, onOpen, onLongPress)
+                    StarredContent(state, controller, listState, bottomPadding)
                 }
                 DocTab.Folders -> {
                     val gridState = rememberLazyGridState()
@@ -532,7 +592,7 @@ private fun TabContent(
                         onReorder = onReorderFolders,
                     )
                 }
-                else -> DocumentList(state, tab, pageInfo, bottomPadding, onOpen, onLongPress)
+                else -> DocumentList(state, tab, controller, bottomPadding)
             }
         }
     }
@@ -542,10 +602,8 @@ private fun TabContent(
 private fun DocumentList(
     state: HomeUiState,
     tab: DocTab,
-    pageInfo: Map<Long, PageInfo>,
+    controller: DocumentListController,
     bottomPadding: Dp,
-    onOpen: (Document) -> Unit,
-    onLongPress: (Document) -> Unit,
 ) {
     val documents = state.documentsFor(tab)
     val listState = rememberLazyListState()
@@ -574,13 +632,7 @@ private fun DocumentList(
             }
         } else {
             items(documents, key = { it.id }) { document ->
-                DocumentCard(
-                    document = document,
-                    pageInfo = pageInfo[document.id],
-                    onClick = { onOpen(document) },
-                    onLongClick = { onLongPress(document) },
-                    modifier = Modifier.animateItem(),
-                )
+                DocumentItem(document, controller, Modifier.animateItem())
             }
         }
     }

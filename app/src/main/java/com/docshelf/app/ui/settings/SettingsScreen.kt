@@ -61,7 +61,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.docshelf.app.BuildConfig
 import com.docshelf.app.R
+import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.domain.ThemeMode
+import com.docshelf.app.ui.home.iconRes
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.DpOffset
 import com.docshelf.app.haptics.HapticsSource
 import com.docshelf.app.ui.components.MorphShape
 
@@ -114,6 +122,15 @@ fun SettingsScreen(
                     supported = viewModel.hapticsSupported,
                     checked = settings.hapticsEnabled && viewModel.hapticsSupported,
                     onCheckedChange = viewModel::setHapticsEnabled,
+                )
+            }
+            item { SectionHeader("Swipe on a file") }
+            item {
+                SwipeSettings(
+                    right = settings.swipeRight,
+                    left = settings.swipeLeft,
+                    onOpen = viewModel::onMenuOpen,
+                    onChange = viewModel::setSwipe,
                 )
             }
             item { SectionHeader("About") }
@@ -353,5 +370,78 @@ private fun AboutCard() {
             },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         )
+    }
+}
+
+@Composable
+private fun SwipeSettings(
+    right: SwipeAction,
+    left: SwipeAction,
+    onOpen: () -> Unit,
+    onChange: (right: SwipeAction, left: SwipeAction) -> Unit,
+) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(vertical = 6.dp)) {
+            SwipeRow("Swipe right", R.drawable.ic_arrow_forward, right, onOpen) { onChange(it, left) }
+            SwipeRow("Swipe left", R.drawable.ic_arrow_back, left, onOpen) { onChange(right, it) }
+        }
+    }
+}
+
+@Composable
+private fun SwipeRow(
+    title: String,
+    @DrawableRes directionIcon: Int,
+    value: SwipeAction,
+    onOpen: () -> Unit,
+    onSelect: (SwipeAction) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ListItem(
+            headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
+            supportingContent = { Text(value.label) },
+            leadingContent = { Icon(painterResource(directionIcon), contentDescription = null) },
+            trailingContent = {
+                Box(
+                    Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(value.iconRes()),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            modifier = Modifier.clickable {
+                onOpen()
+                open = true
+            },
+        )
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            offset = DpOffset(56.dp, 0.dp),
+            shape = RoundedCornerShape(20.dp),
+        ) {
+            SwipeAction.entries.forEach { action ->
+                DropdownMenuItem(
+                    text = { Text(action.label) },
+                    leadingIcon = { Icon(painterResource(action.iconRes()), contentDescription = null) },
+                    trailingIcon = if (action == value) {
+                        { Icon(painterResource(R.drawable.ic_check), contentDescription = "Current") }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        open = false
+                        if (action != value) onSelect(action)
+                    },
+                )
+            }
+        }
     }
 }

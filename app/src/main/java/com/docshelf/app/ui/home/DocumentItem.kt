@@ -1,0 +1,456 @@
+package com.docshelf.app.ui.home
+
+import android.text.format.DateUtils
+import android.text.format.Formatter
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.Morph
+import com.docshelf.app.R
+import com.docshelf.app.data.PageInfo
+import com.docshelf.app.domain.Document
+import com.docshelf.app.domain.Folder
+import com.docshelf.app.domain.SwipeAction
+import com.docshelf.app.ui.components.MorphShape
+import com.docshelf.app.ui.theme.docColors
+import com.docshelf.app.ui.theme.iconRes
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
+/** Everything a document row needs, shared by every list (tabs, Starred, folder view). */
+@Stable
+class DocumentListController(
+    val pageInfo: Map<Long, PageInfo>,
+    val selectedIds: Set<Long>,
+    val starredIds: Set<Long>,
+    /** Folder being viewed: enables "Remove from this folder" for hand-added files. */
+    val currentFolder: Folder?,
+    /** Document whose compact menu is open. */
+    val menuFor: Long?,
+    val swipeRight: SwipeAction,
+    val swipeLeft: SwipeAction,
+    val onOpen: (Document) -> Unit,
+    val onLongPress: (Document) -> Unit,
+    val onToggleSelect: (Document) -> Unit,
+    val onMenuDismiss: () -> Unit,
+    val onAction: (Document, DocumentAction) -> Unit,
+    val onSwipe: (Document, SwipeAction) -> Unit,
+    val onSwipeThreshold: () -> Unit,
+) {
+    val isSelecting: Boolean get() = selectedIds.isNotEmpty()
+}
+
+/** One document: swipe actions around a card with a press-and-hold compact menu. */
+@Composable
+fun DocumentItem(document: Document, c: DocumentListController, modifier: Modifier = Modifier) {
+    val right = if (c.isSelecting) SwipeAction.None else c.swipeRight
+    val left = if (c.isSelecting) SwipeAction.None else c.swipeLeft
+    val state = rememberSwipeToDismissBoxState()
+    val scope = rememberCoroutineScope()
+    val onSwipe by rememberUpdatedState(c.onSwipe)
+    val onThreshold by rememberUpdatedState(c.onSwipeThreshold)
+
+    // A tick when the swipe passes the point where letting go triggers the action.
+    LaunchedEffect(state) {
+        snapshotFlow { state.targetValue }
+            .distinctUntilChanged()
+            .collect { if (it != SwipeToDismissBoxValue.Settled) onThreshold() }
+    }
+
+    SwipeToDismissBox(
+        state = state,
+        modifier = modifier,
+        enableDismissFromStartToEnd = right != SwipeAction.None,
+        enableDismissFromEndToStart = left != SwipeAction.None,
+        onDismiss = { value ->
+            val action = if (value == SwipeToDismissBoxValue.StartToEnd) right else left
+            onSwipe(document, action)
+            scope.launch { state.reset() } // the card slides back; Delete removes it from the list anyway
+        },
+        backgroundContent = {
+            val direction = state.dismissDirection
+            val action = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> right
+                SwipeToDismissBoxValue.EndToStart -> left
+                SwipeToDismissBoxValue.Settled -> SwipeAction.None
+            }
+            SwipeBackground(action, direction, armed = state.targetValue != SwipeToDismissBoxValue.Settled)
+        },
+    ) {
+        DocumentCard(document, c)
+    }
+}
+
+@Composable
+private fun SwipeBackground(action: SwipeAction, direction: SwipeToDismissBoxValue, armed: Boolean) {
+    if (action == SwipeAction.None) return
+    val scheme = MaterialTheme.colorScheme
+    val (container, content) = when (action) {
+        SwipeAction.Delete -> scheme.errorContainer to scheme.onErrorContainer
+        SwipeAction.Star -> Color(0xFFFFDDB3) to Color(0xFF291800)
+        else -> scheme.secondaryContainer to scheme.onSecondaryContainer
+    }
+    val color by animateColorAsState(if (armed) container else scheme.surfaceContainerHighest, label = "swipeBg")
+    val iconScale by animateFloatAsState(if (armed) 1.25f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "swipeIcon")
+    Row(
+        Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(color).padding(horizontal = 24.dp),
+        horizontalArrangement = if (direction == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(action.iconRes()),
+            contentDescription = null,
+            tint = content,
+            modifier = Modifier.graphicsLayer {
+                scaleX = iconScale
+                scaleY = iconScale
+            },
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(action.label, style = MaterialTheme.typography.labelLarge, color = content)
+    }
+}
+
+@DrawableRes
+fun SwipeAction.iconRes(): Int = when (this) {
+    SwipeAction.None -> R.drawable.ic_close
+    SwipeAction.Delete -> R.drawable.ic_delete
+    SwipeAction.Rename -> R.drawable.ic_edit
+    SwipeAction.Share -> R.drawable.ic_share
+    SwipeAction.Star -> R.drawable.ic_star
+    SwipeAction.AddToFolder -> R.drawable.ic_create_new_folder
+    SwipeAction.Info -> R.drawable.ic_info
+}
+
+private val CardIconMorph = Morph(MaterialShapes.Square, MaterialShapes.Cookie9Sided)
+
+/**
+ * Coloured type icon, name, date · size · pages and a type chip.
+ * Gmail-style selection: tap the icon to select (it flips to a tick); while selecting, a tap
+ * anywhere on the card toggles it.
+ */
+@Composable
+private fun DocumentCard(document: Document, c: DocumentListController) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val colors = docColors(document.type)
+    val motion = MaterialTheme.motionScheme
+    val selected = document.id in c.selectedIds
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, motion.fastSpatialSpec(), label = "cardScale")
+    val morph by animateFloatAsState(if (pressed || selected) 1f else 0f, motion.defaultSpatialSpec(), label = "iconMorph")
+    val flip by animateFloatAsState(if (selected) 180f else 0f, motion.defaultSpatialSpec(), label = "iconFlip")
+    val container by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        motion.defaultEffectsSpec(),
+        label = "cardColor",
+    )
+    var touch by remember { mutableStateOf(Offset.Zero) }
+    var cardHeight by remember { mutableStateOf(0) }
+
+    val date = remember(document.modifiedMillis) {
+        DateUtils.formatDateTime(context, document.modifiedMillis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+    }
+    val size = remember(document.sizeBytes) { Formatter.formatShortFileSize(context, document.sizeBytes) }
+    val cardShape = RoundedCornerShape(24.dp)
+
+    Box {
+        ElevatedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { cardHeight = it.height }
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(cardShape)
+                // Remember where the finger went down, so the menu opens right there.
+                .pointerInput(Unit) {
+                    awaitEachGesture { touch = awaitFirstDown(requireUnconsumed = false).position }
+                }
+                .combinedClickable(
+                    interactionSource = interaction,
+                    indication = ripple(),
+                    onClickLabel = if (c.isSelecting) "Select" else "Open",
+                    onLongClickLabel = "More actions",
+                    onClick = { if (c.isSelecting) c.onToggleSelect(document) else c.onOpen(document) },
+                    onLongClick = { if (c.isSelecting) c.onToggleSelect(document) else c.onLongPress(document) },
+                )
+                .semantics { this.selected = selected },
+            shape = cardShape,
+            colors = CardDefaults.elevatedCardColors(containerColor = container),
+        ) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The icon is its own button: tap to select, like Gmail's avatars.
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .graphicsLayer {
+                            rotationY = flip
+                            cameraDistance = 12f * density.density
+                        }
+                        .clip(MorphShape(CardIconMorph, morph))
+                        .background(if (flip > 90f) MaterialTheme.colorScheme.primary else colors.container)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = false, radius = 28.dp),
+                            onClick = { c.onToggleSelect(document) },
+                        )
+                        .semantics {
+                            role = Role.Checkbox
+                            contentDescription = if (selected) "Selected, tap to unselect" else "Select ${document.name}"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (flip > 90f) {
+                        Icon(
+                            painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            // Counter-rotate so the tick isn't mirrored.
+                            modifier = Modifier.size(28.dp).graphicsLayer { rotationY = 180f },
+                        )
+                    } else {
+                        Icon(
+                            painterResource(document.type.iconRes()),
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = document.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (document.id in c.starredIds) {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(painterResource(R.drawable.ic_star), "Starred", tint = StarAmber, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Spacer(Modifier.size(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = listOfNotNull(date, size, c.pageInfo[document.id]?.label).joinToString(" · "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Surface(shape = RoundedCornerShape(8.dp), color = colors.container) {
+                            Text(
+                                text = document.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Compact press-and-hold menu, opened at the finger.
+        val offset = with(density) { DpOffset(touch.x.toDp(), (touch.y - cardHeight).toDp()) }
+        DropdownMenu(
+            expanded = c.menuFor == document.id,
+            onDismissRequest = c.onMenuDismiss,
+            offset = offset,
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            CompactMenu(document, c)
+        }
+    }
+}
+
+/** Four quick icons on top, then a short list: about a third of the old sheet's height. */
+@Composable
+private fun CompactMenu(document: Document, c: DocumentListController) {
+    val starred = document.id in c.starredIds
+    Column(Modifier.widthIn(min = 220.dp, max = 260.dp)) {
+        Text(
+            document.name,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            QuickIcon(if (starred) R.drawable.ic_star else R.drawable.ic_star_border, if (starred) "Unstar" else "Star", if (starred) StarAmber else null) {
+                c.onAction(document, if (starred) DocumentAction.Unstar else DocumentAction.Star)
+            }
+            QuickIcon(R.drawable.ic_share, "Share") { c.onAction(document, DocumentAction.Share) }
+            QuickIcon(R.drawable.ic_open_in_new, "Open with") { c.onAction(document, DocumentAction.OpenWith) }
+            QuickIcon(R.drawable.ic_info, "File info") { c.onAction(document, DocumentAction.Info) }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 12.dp))
+        MenuRow(R.drawable.ic_create_new_folder, "Add to folder") { c.onAction(document, DocumentAction.AddToFolder) }
+        if (c.currentFolder != null && document.id in c.currentFolder.docIds) {
+            MenuRow(R.drawable.ic_close, "Remove from folder") { c.onAction(document, DocumentAction.RemoveFromFolder) }
+        }
+        MenuRow(R.drawable.ic_check, "Select") { c.onAction(document, DocumentAction.Select) }
+        MenuRow(R.drawable.ic_edit, "Rename") { c.onAction(document, DocumentAction.Rename) }
+        MenuRow(R.drawable.ic_delete, "Delete", danger = true) { c.onAction(document, DocumentAction.Delete) }
+    }
+}
+
+@Composable
+private fun QuickIcon(@DrawableRes icon: Int, label: String, tint: Color? = null, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        shapes = IconButtonDefaults.shapes(),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(),
+        modifier = Modifier.size(48.dp),
+    ) {
+        Icon(painterResource(icon), contentDescription = label, tint = tint ?: MaterialTheme.colorScheme.onSecondaryContainer)
+    }
+}
+
+@Composable
+private fun MenuRow(@DrawableRes icon: Int, label: String, danger: Boolean = false, onClick: () -> Unit) {
+    val tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = tint)
+    }
+}
+
+internal val StarAmber = Color(0xFFE8A000)
+
+/** Bar that replaces the search row while selecting (Gmail style). */
+@Composable
+fun SelectionBar(
+    count: Int,
+    allStarred: Boolean,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onStar: () -> Unit,
+    onAddToFolder: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp).height(56.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel selection")
+            }
+            Text(
+                "$count",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
+            )
+            IconButton(onClick = onSelectAll, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_select_all), contentDescription = "Select all")
+            }
+            IconButton(onClick = onStar, shapes = IconButtonDefaults.shapes()) {
+                Icon(
+                    painterResource(if (allStarred) R.drawable.ic_star else R.drawable.ic_star_border),
+                    contentDescription = if (allStarred) "Unstar" else "Star",
+                    tint = if (allStarred) StarAmber else MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            IconButton(onClick = onAddToFolder, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_create_new_folder), contentDescription = "Add to folder")
+            }
+            IconButton(onClick = onShare, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_share), contentDescription = "Share")
+            }
+            IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete")
+            }
+        }
+    }
+}
