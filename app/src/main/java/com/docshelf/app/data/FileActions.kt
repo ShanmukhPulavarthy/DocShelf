@@ -107,12 +107,78 @@ class FileActions(context: Context) {
         setTrashedMany(documents.map { it.uri }, true)
     }
 
+    /**
+     * Brings files back from the trash (Undo / Recently deleted).
+     * 1. Ask MediaStore to untrash. 2. Check it really happened (some phones accept the call but
+     * leave the file trashed). 3. If not, rename the hidden ".trashed-…" file back on disk
+     * (allowed with All files access) and let the media scanner pick it up.
+     * Only files that still can't be restored go to Android's confirmation dialog.
+     */
     suspend fun restoreMany(documents: List<Document>): FileActionResult = withContext(Dispatchers.IO) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            setTrashedMany(documents.map { it.uri }, false)
-        } else {
-            FileActionResult.Failed("Android 10 and older have no trash")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return@withContext FileActionResult.Failed("Android 10 and older have no trash")
         }
+        val stillTrashed = documents.filter { doc ->
+            trySetTrashed(doc.uri, false)
+            if (isTrashed(doc.uri) == false) return@filter false
+            !restoreOnDisk(doc)
+        }
+        if (stillTrashed.isEmpty()) return@withContext FileActionResult.Done
+        try {
+            FileActionResult.NeedsConsent(
+                MediaStore.createTrashRequest(resolver, stillTrashed.map { it.uri }, false).intentSender,
+            )
+        } catch (_: Exception) {
+            FileActionResult.Failed("Couldn't restore ${if (stillTrashed.size == 1) stillTrashed[0].name else "some files"}")
+        }
+    }
+
+    /** True / false from MediaStore, or null when the item can't be found at all. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun isTrashed(uri: Uri): Boolean? = runCatching {
+        resolver.query(uri, arrayOf(MediaStore.MediaColumns.IS_TRASHED), includeTrashed(), null)?.use { c ->
+            if (c.moveToFirst()) c.getInt(0) == 1 else null
+        }
+    }.getOrNull()
+
+    /** Current path of an item, including trashed ones (".../.trashed-1712345678-Report.pdf"). */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun currentPath(uri: Uri): String? = runCatching {
+        @Suppress("DEPRECATION")
+        resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), includeTrashed(), null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private suspend fun restoreOnDisk(document: Document): Boolean {
+        val trashedPath = currentPath(document.uri) ?: return false
+        val trashed = File(trashedPath)
+        val original = document.path?.takeUnless { it == trashedPath }?.let(::File)
+            ?: File(trashed.parentFile, originalName(trashed.name))
+        if (!trashed.exists() || original.exists()) return false
+        if (!trashed.renameTo(original)) return false
+        scan(trashed.path, original.path)
+        return true
+    }
+
+    /** Deletes trashed files for good (Recently deleted → Delete forever). */
+    suspend fun deleteForever(documents: List<Document>): FileActionResult = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@withContext FileActionResult.Done
+        var failed = 0
+        for (doc in documents) {
+            val path = currentPath(doc.uri)
+            val removed = runCatching { resolver.delete(doc.uri, includeTrashed()) }.getOrDefault(0) > 0
+            val file = path?.let(::File)
+            if (file != null && file.exists() && !file.delete()) failed++
+            if (!removed && file != null) scan(file.path)
+        }
+        if (failed == 0) FileActionResult.Done else FileActionResult.Failed("Couldn't delete $failed ${if (failed == 1) "file" else "files"}")
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun includeTrashed() = Bundle().apply {
+        putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -140,13 +206,7 @@ class FileActions(context: Context) {
     }
 
     /** Takes a file back out of the system trash (Undo). Android 11+ only. */
-    suspend fun restore(document: Document): FileActionResult = withContext(Dispatchers.IO) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            setTrashed(document.uri, false)
-        } else {
-            FileActionResult.Failed("Android 10 and older have no trash")
-        }
-    }
+    suspend fun restore(document: Document): FileActionResult = restoreMany(listOf(document))
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun setTrashed(uri: Uri, trashed: Boolean): FileActionResult {
@@ -177,7 +237,12 @@ class FileActions(context: Context) {
         }
     }
 
-    private companion object {
-        val INVALID_CHARS = setOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
+    companion object {
+        private val TRASHED_PREFIX = Regex("""^\.trashed-\d+-""")
+
+        /** ".trashed-1712345678-Report.pdf" → "Report.pdf". */
+        fun originalName(name: String): String = name.replace(TRASHED_PREFIX, "")
+
+        private val INVALID_CHARS = setOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
     }
 }

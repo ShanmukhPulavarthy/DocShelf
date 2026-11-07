@@ -76,6 +76,7 @@ import com.docshelf.app.ui.components.MorphShape
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenTrash: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -132,6 +133,21 @@ fun SettingsScreen(
                     onOpen = viewModel::onMenuOpen,
                     onChange = viewModel::setSwipe,
                 )
+            }
+            item { SectionHeader("Files") }
+            item {
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    ListItem(
+                        headlineContent = { Text("Recently deleted", style = MaterialTheme.typography.titleMedium) },
+                        supportingContent = { Text("Restore files from the last 30 days") },
+                        leadingContent = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        modifier = Modifier.clickable {
+                            viewModel.onMenuOpen()
+                            onOpenTrash()
+                        },
+                    )
+                }
             }
             item { SectionHeader("About") }
             item { AboutCard() }

@@ -14,10 +14,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.docshelf.app.ui.home.HomeScreen
 import com.docshelf.app.ui.settings.SettingsScreen
+import com.docshelf.app.ui.trash.TrashScreen
 
 object Routes {
     const val HOME = "home"
     const val SETTINGS = "settings"
+    const val TRASH = "trash"
 }
 
 /** Home ↔ Settings. Transitions also drive the predictive back gesture (Android 14+). */
@@ -38,7 +40,13 @@ fun AppNavHost() {
             HomeScreen(onOpenSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } })
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen(onBack = { nav.popBackStack() })
+            SettingsScreen(
+                onBack = { nav.popBackStack() },
+                onOpenTrash = { nav.navigate(Routes.TRASH) { launchSingleTop = true } },
+            )
+        }
+        composable(Routes.TRASH) {
+            TrashScreen(onBack = { nav.popBackStack() })
         }
     }
 }
