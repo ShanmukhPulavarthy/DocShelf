@@ -62,6 +62,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.docshelf.app.BuildConfig
 import com.docshelf.app.R
 import com.docshelf.app.domain.SwipeAction
+import com.docshelf.app.data.AppIcon
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.ui.res.colorResource
 import com.docshelf.app.domain.ThemeMode
 import com.docshelf.app.ui.home.iconRes
 import androidx.compose.foundation.clickable
@@ -115,6 +119,11 @@ fun SettingsScreen(
             item { SectionHeader("Appearance") }
             item {
                 ThemeOptions(selected = settings.themeMode, onSelect = viewModel::selectTheme)
+            }
+            item { SectionHeader("App icon") }
+            item {
+                val icon by viewModel.appIcon.collectAsStateWithLifecycle()
+                AppIconPicker(selected = icon, onSelect = viewModel::setAppIcon)
             }
             item { SectionHeader("Feedback") }
             item {
@@ -459,5 +468,84 @@ private fun SwipeRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AppIconPicker(selected: AppIcon, onSelect: (AppIcon) -> Unit) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(16.dp)) {
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                AppIcon.entries.forEach { icon ->
+                    IconStyleOption(icon, icon == selected) { onSelect(icon) }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                when (selected) {
+                    AppIcon.Theme -> "No background of its own: icon themes (like a Xiaomi theme's dark gradient) fill it in. Without a theme the bookshelf may sit straight on the wallpaper."
+                    else -> "The home screen can take a few seconds to update. If the icon disappears from your home screen, add it again from the app drawer."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun IconStyleOption(icon: AppIcon, selected: Boolean, onClick: () -> Unit) {
+    val motion = MaterialTheme.motionScheme
+    val ring by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+        motion.defaultEffectsSpec(),
+        label = "iconRing",
+    )
+    val scale by animateFloatAsState(if (selected) 1f else 0.9f, motion.fastSpatialSpec(), label = "iconScale")
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .semantics {
+                this.selected = selected
+                role = Role.RadioButton
+            }
+            .padding(6.dp),
+    ) {
+        Box(
+            Modifier
+                .size(64.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .border(3.dp, ring, CircleShape)
+                .padding(5.dp)
+                .clip(CircleShape)
+                .background(
+                    if (icon == AppIcon.Theme) {
+                        // Preview of what a dark theme would put behind it.
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(androidx.compose.ui.graphics.Color(0xFF3A3A3F), androidx.compose.ui.graphics.Color(0xFF0E0E10)),
+                        )
+                    } else {
+                        androidx.compose.ui.graphics.SolidColor(colorResource(icon.background))
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painterResource(icon.foreground),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    // The foreground is drawn on a 108 dp canvas; launchers show the middle 72 dp.
+                    scaleX = 1.4f
+                    scaleY = 1.4f
+                },
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(icon.label, style = MaterialTheme.typography.labelLarge)
     }
 }

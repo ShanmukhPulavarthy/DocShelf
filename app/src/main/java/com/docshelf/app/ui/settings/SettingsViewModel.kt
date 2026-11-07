@@ -13,14 +13,29 @@ import com.docshelf.app.domain.ThemeMode
 import com.docshelf.app.haptics.HapticsManager
 import com.docshelf.app.haptics.HapticsSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import com.docshelf.app.data.AppIcon
+import com.docshelf.app.data.AppIconManager
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(
     val settings: StateFlow<AppSettings>,
     private val repository: SettingsRepository,
     private val haptics: HapticsManager,
+    private val icons: AppIconManager,
 ) : ViewModel() {
+
+    private val _appIcon = MutableStateFlow(icons.current)
+    val appIcon: StateFlow<AppIcon> = _appIcon.asStateFlow()
+
+    fun setAppIcon(icon: AppIcon) {
+        haptics.themeSelect()
+        if (icon == _appIcon.value) return
+        _appIcon.value = icon
+        icons.set(icon)
+    }
 
     val hapticsSupported: Boolean = haptics.isSupported
     val hapticsSource: HapticsSource = haptics.source
@@ -72,7 +87,7 @@ class SettingsViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as DocShelfApp
-                SettingsViewModel(app.settings, app.settingsRepository, app.haptics)
+                SettingsViewModel(app.settings, app.settingsRepository, app.haptics, AppIconManager(app))
             }
         }
     }

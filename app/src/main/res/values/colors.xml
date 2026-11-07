@@ -1,5 +1,11 @@
 <resources>
     <color name="window_light">#FFFCF8FF</color>
     <color name="window_dark">#FF131218</color>
+    <!-- Splash icon background. -->
     <color name="launcher_background">#FFFFFFFF</color>
+    <!-- App icon styles (Settings → App icon). -->
+    <color name="icon_bg_transparent">#00000000</color>
+    <color name="icon_bg_white">#FFFFFFFF</color>
+    <color name="icon_bg_purple">#FF5B3FD6</color>
+    <color name="icon_bg_dark">#FF1F1D24</color>
 </resources>
