@@ -74,6 +74,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -127,7 +135,7 @@ fun StarredContent(
         if (state.frequent.isNotEmpty()) {
             item(key = "h-frequent") { SectionHeader(R.drawable.ic_trending_up, "Frequently opened", null) }
             items(state.frequent, key = { "f${it.id}" }) { doc ->
-                DocumentItem(doc, controller, Modifier.animateItem())
+                DocumentItem(doc, controller, Modifier.animateItem(), slot = "f")
             }
         }
     }
@@ -170,52 +178,104 @@ fun FoldersContent(
     var working by remember { mutableStateOf(state.folders) }
     var dragId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
-    var dragDistance by remember { mutableFloatStateOf(0f) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
     LaunchedEffect(state.folders) { if (dragId == null) working = state.folders }
     // Reordering a filtered list would be confusing, so it is only allowed without a search.
     val canReorder = state.activeQuery.isEmpty()
-    val slop = with(LocalDensity.current) { 12.dp.toPx() }
+    val density = LocalDensity.current
+    val slop = with(density) { 12.dp.toPx() }
+    val edge = with(density) { 72.dp.toPx() }
+    val maxSpeed = with(density) { 16.dp.toPx() }
+    val currentWorking by rememberUpdatedState(working)
+    val currentSaved by rememberUpdatedState(state.folders)
+    val currentOnStart by rememberUpdatedState(onDragStart)
+    val currentOnSwap by rememberUpdatedState(onDragSwap)
+    val currentOnReorder by rememberUpdatedState(onReorder)
+    val currentOnMenu by rememberUpdatedState(onFolderLongPress)
 
-    fun onDrag(id: String, amount: Offset) {
-        dragOffset += amount
-        dragDistance += amount.getDistance()
+    fun folderAt(position: Offset): String? = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
+        info.key is String && currentWorking.any { it.folder.id == info.key } &&
+            position.x.toInt() in info.offset.x..(info.offset.x + info.size.width) &&
+            position.y.toInt() in info.offset.y..(info.offset.y + info.size.height)
+    }?.key as String?
+
+    /** Swaps the dragged folder with whatever folder is under its centre. */
+    fun checkSwap(id: String) {
         val items = gridState.layoutInfo.visibleItemsInfo
         val current = items.firstOrNull { it.key == id } ?: return
-        val center = Offset(current.offset.x.toFloat(), current.offset.y.toFloat()) +
-            Offset(current.size.width / 2f, current.size.height / 2f) + dragOffset
-        val target = items.firstOrNull { info ->
-            info.key != id && working.any { it.folder.id == info.key } &&
-                center.x in info.offset.x.toFloat()..(info.offset.x + info.size.width).toFloat() &&
-                center.y in info.offset.y.toFloat()..(info.offset.y + info.size.height).toFloat()
-        } ?: return
+        val center = Offset(current.offset.x + current.size.width / 2f, current.offset.y + current.size.height / 2f) + dragOffset
+        val targetKey = folderAt(center)?.takeIf { it != id } ?: return
+        val target = items.first { it.key == targetKey }
         val from = working.indexOfFirst { it.folder.id == id }
-        val to = working.indexOfFirst { it.folder.id == target.key }
+        val to = working.indexOfFirst { it.folder.id == targetKey }
         if (from < 0 || to < 0) return
         working = working.toMutableList().apply { add(to, removeAt(from)) }
-        // The card now lives where the target was; keep it under the finger.
-        dragOffset += Offset(
-            (current.offset.x - target.offset.x).toFloat(),
-            (current.offset.y - target.offset.y).toFloat(),
-        )
-        onDragSwap()
+        // The card now sits where the target was; keep it under the finger.
+        dragOffset += Offset((current.offset.x - target.offset.x).toFloat(), (current.offset.y - target.offset.y).toFloat())
+        currentOnSwap()
     }
 
-    fun endDrag(folder: Folder) {
-        val moved = dragDistance > slop
-        dragId = null
-        dragOffset = Offset.Zero
-        dragDistance = 0f
-        if (!moved) {
-            onFolderLongPress(folder) // held without moving: folder options
-        } else if (working.map { it.folder.id } != state.folders.map { it.folder.id }) {
-            onReorder(working.map { it.folder.id })
+    // Auto-scroll while dragging near the top or bottom edge.
+    LaunchedEffect(dragId) {
+        val id = dragId ?: return@LaunchedEffect
+        while (true) {
+            withFrameNanos { }
+            val height = gridState.layoutInfo.viewportSize.height.toFloat()
+            val speed = when {
+                finger.y < edge -> -maxSpeed * ((edge - finger.y) / edge).coerceIn(0f, 1f)
+                finger.y > height - edge -> maxSpeed * ((finger.y - (height - edge)) / edge).coerceIn(0f, 1f)
+                else -> 0f
+            }
+            if (speed != 0f) {
+                val scrolled = gridState.scrollBy(speed)
+                dragOffset += Offset(0f, scrolled)
+                if (scrolled != 0f) checkSwap(id)
+            }
         }
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 160.dp),
+        columns = GridCells.Adaptive(minSize = 150.dp),
         state = gridState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            // One gesture handler for the whole grid. It sits OUTSIDE the grid's own scrolling,
+            // so a scroll always wins over a press-and-hold (no menu popping up while scrolling).
+            .pointerInput(canReorder) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val id = folderAt(down.position) ?: return@awaitEachGesture
+                    val hold = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                    dragId = id
+                    dragOffset = Offset.Zero
+                    finger = hold.position
+                    var distance = 0f
+                    currentOnStart()
+                    // Initial pass: we see (and consume) the moves before the grid and the card,
+                    // so the grid doesn't scroll and the card doesn't treat the release as a tap.
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == hold.id } ?: break
+                        val delta = change.positionChange()
+                        change.consume()
+                        if (!change.pressed) break
+                        finger = change.position
+                        distance += delta.getDistance()
+                        if (canReorder && delta != Offset.Zero) {
+                            dragOffset += delta
+                            checkSwap(id)
+                        }
+                    }
+                    val folder = currentWorking.firstOrNull { it.folder.id == id }?.folder
+                    dragId = null
+                    dragOffset = Offset.Zero
+                    when {
+                        distance < slop -> folder?.let(currentOnMenu) // held without moving: options
+                        currentWorking.map { it.folder.id } != currentSaved.map { it.folder.id } ->
+                            currentOnReorder(currentWorking.map { it.folder.id })
+                    }
+                }
+            },
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 96.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -232,8 +292,7 @@ fun FoldersContent(
             }
         } else {
             items(working, key = { it.folder.id }) { entry ->
-                val id = entry.folder.id
-                val isDragged = id == dragId
+                val isDragged = entry.folder.id == dragId
                 val lift by animateFloatAsState(if (isDragged) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "folderLift")
                 FolderCard(
                     entry = entry,
@@ -244,26 +303,10 @@ fun FoldersContent(
                         .graphicsLayer {
                             translationX = if (isDragged) dragOffset.x else 0f
                             translationY = if (isDragged) dragOffset.y else 0f
-                            scaleX = 1f + 0.06f * lift
-                            scaleY = 1f + 0.06f * lift
+                            scaleX = 1f + 0.05f * lift
+                            scaleY = 1f + 0.05f * lift
                             shadowElevation = 12.dp.toPx() * lift
                             shape = RoundedCornerShape(24.dp)
-                        }
-                        .pointerInput(id, canReorder) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    dragId = id
-                                    dragOffset = Offset.Zero
-                                    dragDistance = 0f
-                                    onDragStart()
-                                },
-                                onDrag = { change, amount ->
-                                    change.consume()
-                                    if (canReorder) onDrag(id, amount) else dragDistance += amount.getDistance()
-                                },
-                                onDragEnd = { endDrag(entry.folder) },
-                                onDragCancel = { endDrag(entry.folder) },
-                            )
                         },
                 )
             }
@@ -326,15 +369,14 @@ private fun SuggestionCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FolderCard(entry: FolderEntry, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val folder = entry.folder
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val motion = MaterialTheme.motionScheme
-    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, motion.fastSpatialSpec(), label = "folderScale")
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "folderScale")
     val shape = RoundedCornerShape(24.dp)
+    val scheme = MaterialTheme.colorScheme
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
@@ -343,46 +385,43 @@ private fun FolderCard(entry: FolderEntry, onClick: () -> Unit, modifier: Modifi
                 scaleY = scale
             }
             .clip(shape)
-            .combinedClickable(
-                interactionSource = interaction,
-                indication = ripple(),
-                onLongClickLabel = "Folder options, or drag to reorder",
-                onClick = onClick,
-                // Press-and-hold is handled by the drag detector (menu if you don't move).
-                // Declared so that releasing after a hold is not treated as a tap.
-                onLongClick = {},
-            ),
+            // Tap only. Press-and-hold (menu) and dragging are handled by the grid.
+            .clickable(interactionSource = interaction, indication = ripple(), onClick = onClick),
         shape = shape,
     ) {
-        Column(Modifier.padding(16.dp)) {
+        // Same shape and height for smart and normal folders; only icon and colour differ.
+        Column(Modifier.padding(14.dp)) {
             Box(
                 Modifier
-                    .size(48.dp)
-                    .clip((if (folder.isSmart) MaterialShapes.Cookie7Sided else MaterialShapes.Pill).toShape())
+                    .size(40.dp)
                     .background(
-                        if (folder.isSmart) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer,
+                        if (folder.isSmart) scheme.tertiaryContainer else scheme.primaryContainer,
+                        RoundedCornerShape(12.dp),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painterResource(if (folder.isSmart) R.drawable.ic_label else R.drawable.ic_folder),
                     null,
-                    tint = if (folder.isSmart) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(24.dp),
+                    tint = if (folder.isSmart) scheme.onTertiaryContainer else scheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp),
                 )
             }
-            Spacer(Modifier.height(12.dp))
-            Text(folder.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(10.dp))
+            Text(folder.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "${entry.documents.size} ${if (entry.documents.size == 1) "file" else "files"}" +
-                    if (folder.isSmart) " · smart" else "",
+                "${entry.documents.size} ${if (entry.documents.size == 1) "file" else "files"}",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
             )
-            if (folder.isSmart) {
-                Spacer(Modifier.height(8.dp))
-                KeywordChips(folder.keywords.take(4))
-            }
+            Text(
+                if (folder.isSmart) folder.keywords.joinToString(", ") else "Folder",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (folder.isSmart) scheme.tertiary else scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -595,19 +634,26 @@ fun FolderEditorSheet(
 fun AddToFolderSheet(
     documents: List<Document>,
     folders: List<FolderEntry>,
-    onToggle: (Folder, Boolean) -> Unit,
+    /** Folders to add the files to, and folders to take them out of. */
+    onDone: (add: List<Folder>, remove: List<Folder>) -> Unit,
     onNewFolder: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    // What is ticked now (starts as "every file already in it"); applied only on Done.
+    val initial = remember(folders, documents) {
+        folders.filter { e -> documents.all { e.folder.contains(it) } }.map { it.folder.id }.toSet()
+    }
+    var ticked by remember(initial) { mutableStateOf(initial) }
+
+    fun close(then: () -> Unit) {
+        scope.launch { sheetState.hide() }.invokeOnCompletion { then() }
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            Text(
-                "Add to folder",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
+            Text("Add to folder", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp))
             Text(
                 if (documents.size == 1) documents[0].name else "${documents.size} files",
                 style = MaterialTheme.typography.bodyMedium,
@@ -617,40 +663,56 @@ fun AddToFolderSheet(
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
             HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 24.dp))
-            folders.forEach { entry ->
-                val folder = entry.folder
-                // Ticked when every file is in it; locked when they are all in by keyword.
-                val byKeyword = documents.all { folder.matchesKeywords(it.name) }
-                val checked = documents.all { folder.contains(it) }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !byKeyword) { onToggle(folder, !checked) }
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = checked, onCheckedChange = { onToggle(folder, it) }, enabled = !byKeyword)
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(folder.name, style = MaterialTheme.typography.titleMedium)
-                        if (byKeyword) {
-                            Text(
-                                if (documents.size == 1) "In it automatically (name matches a keyword)" else "All in it automatically (keyword)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+            // Scrolls when there are many folders; the buttons below always stay visible.
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                items(folders, key = { it.folder.id }) { entry ->
+                    val folder = entry.folder
+                    // Locked when every file is in it by keyword (can't be taken out by hand).
+                    val byKeyword = documents.all { folder.matchesKeywords(it.name) }
+                    val checked = byKeyword || folder.id in ticked
+                    fun toggle() {
+                        ticked = if (folder.id in ticked) ticked - folder.id else ticked + folder.id
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !byKeyword, onClick = ::toggle)
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = checked, onCheckedChange = { toggle() }, enabled = !byKeyword)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(folder.name, style = MaterialTheme.typography.titleMedium)
+                            if (byKeyword) {
+                                Text(
+                                    "In it automatically (keyword in the name)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
             }
-            FilledTonalButton(
-                onClick = { scope.launch { sheetState.hide() }.invokeOnCompletion { onNewFolder() } },
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            Row(
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(R.drawable.ic_create_new_folder), null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("New folder")
+                FilledTonalButton(onClick = { close(onNewFolder) }, shapes = ButtonDefaults.shapes()) {
+                    Icon(painterResource(R.drawable.ic_create_new_folder), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("New folder")
+                }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = {
+                        val add = folders.filter { it.folder.id in ticked && it.folder.id !in initial }.map { it.folder }
+                        val remove = folders.filter { it.folder.id !in ticked && it.folder.id in initial }.map { it.folder }
+                        close { onDone(add, remove) }
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("Done") }
             }
         }
     }

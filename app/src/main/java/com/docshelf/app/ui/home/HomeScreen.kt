@@ -7,6 +7,10 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -106,7 +110,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
 
     // Press-and-hold menus, sheets and dialogs.
-    var menuFor by remember { mutableStateOf<Document?>(null) }
+    var menuFor by remember { mutableStateOf<String?>(null) }
     var renameFor by remember { mutableStateOf<Document?>(null) }
     var deleteFor by remember { mutableStateOf<List<Document>?>(null) }
     var infoFor by remember { mutableStateOf<Document?>(null) }
@@ -146,10 +150,10 @@ fun HomeScreen(
         viewModel.onOpenDocument(document)
         showResult(context.openDocument(document), document)
     }
-    val onLongPress: (Document) -> Unit = { document ->
+    val onLongPress: (Document, String) -> Unit = { _, key ->
         focusManager.clearFocus()
         viewModel.onLongPress()
-        menuFor = document
+        menuFor = key
     }
 
     fun onAction(document: Document, action: DocumentAction) {
@@ -187,11 +191,12 @@ fun HomeScreen(
         selectedIds = state.selectedIds,
         starredIds = state.starredIds,
         currentFolder = state.openFolder?.folder,
-        menuFor = menuFor?.id,
+        menuFor = menuFor,
         swipeRight = state.swipeRight,
         swipeLeft = state.swipeLeft,
         onOpen = onOpen,
         onLongPress = onLongPress,
+        onToggleStar = viewModel::toggleStar,
         onToggleSelect = viewModel::toggleSelected,
         onMenuDismiss = { menuFor = null },
         onAction = ::onAction,
@@ -338,17 +343,19 @@ fun HomeScreen(
         BackHandler(enabled = openFolder != null) { viewModel.closeFolder() }
         // Registered later, so back first leaves selection mode, then the folder.
         BackHandler(enabled = state.isSelecting) { viewModel.clearSelection() }
-        val motion = MaterialTheme.motionScheme
-        AnimatedContent(
-            targetState = openFolder?.folder?.id,
-            transitionSpec = {
-                (slideInHorizontally(motion.defaultSpatialSpec()) { it / 3 } + fadeIn(motion.defaultEffectsSpec()))
-                    .togetherWith(slideOutHorizontally(motion.defaultSpatialSpec()) { it / 3 } + fadeOut(motion.fastEffectsSpec()))
-            },
-            label = "folder",
-        ) { id ->
-            val entry = state.folders.firstOrNull { it.folder.id == id } ?: state.openFolder?.takeIf { it.folder.id == id }
-            if (id != null && entry != null) {
+        // Standard Material "shared axis" style: a short fade with a small slide, no bounce.
+        // The last folder stays drawn while it fades out, so nothing pops away.
+        var shownFolder by remember { mutableStateOf<FolderEntry?>(null) }
+        if (openFolder != null) shownFolder = openFolder
+        AnimatedVisibility(
+            visible = openFolder != null,
+            enter = fadeIn(tween(220, easing = LinearOutSlowInEasing)) +
+                slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 10 },
+            exit = fadeOut(tween(180, easing = FastOutLinearInEasing)) +
+                slideOutHorizontally(tween(250, easing = FastOutSlowInEasing)) { it / 10 },
+        ) {
+            val entry = shownFolder
+            if (entry != null) {
                 Box(Modifier.fillMaxSize()) {
                     FolderDetail(
                         entry = entry,
@@ -369,12 +376,9 @@ fun HomeScreen(
         AddToFolderSheet(
             documents = docs,
             folders = viewModel.allFolders(),
-            onToggle = { folder, add ->
-                if (docs.size == 1) viewModel.setInFolder(folder, docs[0], add) else viewModel.setManyInFolder(folder, docs, add)
-                if (docs.size > 1) {
-                    addToFolderFor = null
-                    viewModel.clearSelection()
-                }
+            onDone = { add, remove ->
+                addToFolderFor = null
+                viewModel.applyFolderChanges(docs, add, remove)
             },
             onNewFolder = {
                 addToFolderFor = null

@@ -466,6 +466,23 @@ class HomeViewModel(
 
     fun onSwipeThreshold() = haptics.tabSwitch()
 
+    /** "Add to folder" → Done: puts the files into [add] and takes them out of [remove]. */
+    fun applyFolderChanges(docs: List<Document>, add: List<Folder>, remove: List<Folder>) {
+        selection.value = emptySet()
+        if (add.isEmpty() && remove.isEmpty()) return
+        haptics.confirm()
+        add.forEach { f -> docs.forEach { shelf.setInFolder(f.id, it.id, true) } }
+        remove.forEach { f -> docs.forEach { shelf.setInFolder(f.id, it.id, false) } }
+        val what = if (docs.size == 1) "“${docs[0].name}”" else "${docs.size} files"
+        val text = when {
+            remove.isEmpty() && add.size == 1 -> "Added $what to “${add[0].name}”"
+            remove.isEmpty() -> "Added $what to ${add.size} folders"
+            add.isEmpty() -> "Removed $what from ${if (remove.size == 1) "“${remove[0].name}”" else "${remove.size} folders"}"
+            else -> "Updated folders for $what"
+        }
+        _events.trySend(HomeEvent.Message(text))
+    }
+
     /** The system confirmation dialog closed. */
     fun onConsentResult(approved: Boolean, doneMessage: String) {
         if (approved) {

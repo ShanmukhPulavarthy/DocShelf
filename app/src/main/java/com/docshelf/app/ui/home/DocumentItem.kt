@@ -90,12 +90,14 @@ class DocumentListController(
     val starredIds: Set<Long>,
     /** Folder being viewed: enables "Remove from this folder" for hand-added files. */
     val currentFolder: Folder?,
-    /** Document whose compact menu is open. */
-    val menuFor: Long?,
+    /** Key ("<slot><id>") of the row whose compact menu is open. */
+    val menuFor: String?,
     val swipeRight: SwipeAction,
     val swipeLeft: SwipeAction,
     val onOpen: (Document) -> Unit,
-    val onLongPress: (Document) -> Unit,
+    /** Press-and-hold; the key identifies the row (the same file can be listed twice). */
+    val onLongPress: (Document, String) -> Unit,
+    val onToggleStar: (Document) -> Unit,
     val onToggleSelect: (Document) -> Unit,
     val onMenuDismiss: () -> Unit,
     val onAction: (Document, DocumentAction) -> Unit,
@@ -107,7 +109,13 @@ class DocumentListController(
 
 /** One document: swipe actions around a card with a press-and-hold compact menu. */
 @Composable
-fun DocumentItem(document: Document, c: DocumentListController, modifier: Modifier = Modifier) {
+fun DocumentItem(
+    document: Document,
+    c: DocumentListController,
+    modifier: Modifier = Modifier,
+    /** Distinguishes rows when one file appears twice on a screen (Starred + Frequently opened). */
+    slot: String = "",
+) {
     val right = if (c.isSelecting) SwipeAction.None else c.swipeRight
     val left = if (c.isSelecting) SwipeAction.None else c.swipeLeft
     val state = rememberSwipeToDismissBoxState()
@@ -142,7 +150,7 @@ fun DocumentItem(document: Document, c: DocumentListController, modifier: Modifi
             SwipeBackground(action, direction, armed = state.targetValue != SwipeToDismissBoxValue.Settled)
         },
     ) {
-        DocumentCard(document, c)
+        DocumentCard(document, c, "$slot${document.id}")
     }
 }
 
@@ -195,7 +203,7 @@ private val CardIconMorph = Morph(MaterialShapes.Square, MaterialShapes.Cookie9S
  * anywhere on the card toggles it.
  */
 @Composable
-private fun DocumentCard(document: Document, c: DocumentListController) {
+private fun DocumentCard(document: Document, c: DocumentListController, key: String) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val colors = docColors(document.type)
@@ -240,7 +248,7 @@ private fun DocumentCard(document: Document, c: DocumentListController) {
                     onClickLabel = if (c.isSelecting) "Select" else "Open",
                     onLongClickLabel = "More actions",
                     onClick = { if (c.isSelecting) c.onToggleSelect(document) else c.onOpen(document) },
-                    onLongClick = { if (c.isSelecting) c.onToggleSelect(document) else c.onLongPress(document) },
+                    onLongClick = { if (c.isSelecting) c.onToggleSelect(document) else c.onLongPress(document, key) },
                 )
                 .semantics { this.selected = selected },
             shape = cardShape,
@@ -287,19 +295,12 @@ private fun DocumentCard(document: Document, c: DocumentListController) {
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = document.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (document.id in c.starredIds) {
-                            Spacer(Modifier.width(6.dp))
-                            Icon(painterResource(R.drawable.ic_star), "Starred", tint = StarAmber, modifier = Modifier.size(16.dp))
-                        }
-                    }
+                    Text(
+                        text = document.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Spacer(Modifier.size(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -321,13 +322,14 @@ private fun DocumentCard(document: Document, c: DocumentListController) {
                         }
                     }
                 }
+                StarButton(starred = document.id in c.starredIds, onClick = { c.onToggleStar(document) })
             }
         }
 
         // Compact press-and-hold menu, opened at the finger.
         val offset = with(density) { DpOffset(touch.x.toDp(), (touch.y - cardHeight).toDp()) }
         DropdownMenu(
-            expanded = c.menuFor == document.id,
+            expanded = c.menuFor == key,
             onDismissRequest = c.onMenuDismiss,
             offset = offset,
             shape = RoundedCornerShape(20.dp),
@@ -403,6 +405,31 @@ private fun MenuRow(@DrawableRes icon: Int, label: String, danger: Boolean = fal
 }
 
 internal val StarAmber = Color(0xFFE8A000)
+
+/** Always-visible star: yellow outline, filled when starred; one tap toggles it. */
+@Composable
+private fun StarButton(starred: Boolean, onClick: () -> Unit) {
+    val pop by animateFloatAsState(
+        if (starred) 1f else 0.85f,
+        MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "starPop",
+    )
+    IconButton(
+        onClick = onClick,
+        shapes = IconButtonDefaults.shapes(),
+        modifier = Modifier.padding(start = 4.dp).size(40.dp),
+    ) {
+        Icon(
+            painterResource(if (starred) R.drawable.ic_star else R.drawable.ic_star_border),
+            contentDescription = if (starred) "Remove from Starred" else "Add to Starred",
+            tint = StarAmber,
+            modifier = Modifier.size(24.dp).graphicsLayer {
+                scaleX = pop
+                scaleY = pop
+            },
+        )
+    }
+}
 
 /** Bar that replaces the search row while selecting (Gmail style). */
 @Composable
