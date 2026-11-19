@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.docshelf.app.BuildConfig
 import com.docshelf.app.R
+import com.docshelf.app.domain.ShakeAction
 import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.domain.DocumentSwipeActions
 import androidx.compose.material3.Slider
@@ -183,6 +184,10 @@ fun SettingsScreen(
                     onOpen = viewModel::onMenuOpen,
                     onChange = viewModel::setApkSwipe,
                 )
+            }
+            item { SectionHeader("Shake") }
+            item {
+                ShakeSetting(settings.shakeAction, viewModel::onMenuOpen, viewModel::setShakeAction)
             }
             item { SectionHeader("Swipe areas") }
             item {
@@ -809,6 +814,50 @@ private fun SwipeAreaSettings(
                 },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             )
+        }
+    }
+}
+
+@Composable
+private fun ShakeSetting(value: ShakeAction, onOpen: () -> Unit, onSelect: (ShakeAction) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Box {
+            ListItem(
+                headlineContent = { Text("Shake with files selected", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = {
+                    Text(
+                        "${value.label}. Works only while DocShelf is open and files are selected; the motion sensor is off the rest of the time.",
+                    )
+                },
+                leadingContent = { Icon(painterResource(R.drawable.ic_vibration), contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.clickable {
+                    onOpen()
+                    open = true
+                },
+            )
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                offset = DpOffset(56.dp, 0.dp),
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                ShakeAction.entries.forEach { action ->
+                    DropdownMenuItem(
+                        text = { Text(action.label) },
+                        trailingIcon = if (action == value) {
+                            { Icon(painterResource(R.drawable.ic_check), contentDescription = "Current") }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            open = false
+                            if (action != value) onSelect(action)
+                        },
+                    )
+                }
+            }
         }
     }
 }

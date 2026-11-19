@@ -14,6 +14,7 @@ import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.DocType
 import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
+import com.docshelf.app.domain.ShakeAction
 import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.domain.ThemeMode
 import java.io.IOException
@@ -58,6 +59,8 @@ class SettingsRepository(context: Context) {
         it[TAB_SWIPES] = tabSwipes
     }
 
+    suspend fun setShakeAction(action: ShakeAction) = store.edit { it[SHAKE] = action.name }
+
     suspend fun setDefaultTab(tab: DocTab) = store.edit { it[DEFAULT_TAB] = tab.name }
 
     suspend fun setAllDocsTypes(types: Set<DocType>) = store.edit { it[ALL_DOCS_TYPES] = types.joinToString(",") { t -> t.name } }
@@ -93,6 +96,7 @@ class SettingsRepository(context: Context) {
             tabSwipes = this[TAB_SWIPES] ?: defaults.tabSwipes,
             apkSwipeRight = enumOrNull<SwipeAction>(this[APK_SWIPE_RIGHT]) ?: defaults.apkSwipeRight,
             apkSwipeLeft = enumOrNull<SwipeAction>(this[APK_SWIPE_LEFT]) ?: defaults.apkSwipeLeft,
+            shakeAction = enumOrNull<ShakeAction>(this[SHAKE]) ?: defaults.shakeAction,
             allDocsTypes = this[ALL_DOCS_TYPES]?.split(',')?.mapNotNull { enumOrNull<DocType>(it) }?.toSet()
                 ?: defaults.allDocsTypes,
         )
@@ -117,5 +121,6 @@ class SettingsRepository(context: Context) {
         val TAB_SWIPES = booleanPreferencesKey("tab_swipes")
         val APK_SWIPE_RIGHT = stringPreferencesKey("apk_swipe_right")
         val APK_SWIPE_LEFT = stringPreferencesKey("apk_swipe_left")
+        val SHAKE = stringPreferencesKey("shake_action")
     }
 }

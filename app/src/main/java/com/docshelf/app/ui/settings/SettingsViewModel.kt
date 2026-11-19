@@ -10,6 +10,7 @@ import com.docshelf.app.data.SettingsRepository
 import com.docshelf.app.domain.AppSettings
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.DocType
+import com.docshelf.app.domain.ShakeAction
 import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.domain.ThemeMode
 import com.docshelf.app.haptics.HapticsManager
@@ -79,6 +80,11 @@ class SettingsViewModel(
     fun onSliderStep() = haptics.lightTap()
 
     fun onToggle() = haptics.menuAction()
+
+    fun setShakeAction(action: ShakeAction) {
+        haptics.themeSelect()
+        viewModelScope.launch { repository.setShakeAction(action) }
+    }
 
     fun setDefaultTab(tab: DocTab) {
         haptics.themeSelect()

@@ -34,6 +34,16 @@ enum class SwipeAction(val label: String) {
     Install("Install"),
 }
 
+/** What shaking the phone does while files are selected. */
+enum class ShakeAction(val label: String) {
+    Off("Nothing (shake off)"),
+    Delete("Delete"),
+    Share("Share"),
+    Star("Star / unstar"),
+    AddToFolder("Add to folder"),
+    ClearSelection("Clear selection"),
+}
+
 /** Actions offered for normal documents (Install is APK-only). */
 val DocumentSwipeActions: List<SwipeAction> = SwipeAction.entries - SwipeAction.Install
 
@@ -62,4 +72,5 @@ data class AppSettings(
     /** Separate swipe actions for APK files. */
     val apkSwipeRight: SwipeAction = SwipeAction.Install,
     val apkSwipeLeft: SwipeAction = SwipeAction.Delete,
+    val shakeAction: ShakeAction = ShakeAction.Delete,
 )

@@ -25,6 +25,7 @@ import com.docshelf.app.domain.parseKeywords
 import com.docshelf.app.domain.suggestFolders
 import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
+import com.docshelf.app.domain.ShakeAction
 import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.domain.comparator
 import com.docshelf.app.haptics.HapticsManager
@@ -510,6 +511,11 @@ class HomeViewModel(
     }
 
     fun onSwipeThreshold() = haptics.tabSwitch()
+
+    /** Current shake setting (read when a shake happens). */
+    val shakeAction: ShakeAction get() = settings.value.shakeAction
+
+    fun onShake() = haptics.longPress()
 
     /** "Add to folder" → Done: puts the files into [add] and takes them out of [remove]. */
     fun applyFolderChanges(docs: List<Document>, add: List<Folder>, remove: List<Folder>) {

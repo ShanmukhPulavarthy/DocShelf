@@ -81,7 +81,9 @@ import com.docshelf.app.data.PageInfo
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.Document
 import com.docshelf.app.domain.Folder
+import com.docshelf.app.domain.ShakeAction
 import com.docshelf.app.domain.SwipeAction
+import com.docshelf.app.motion.ShakeEffect
 import com.docshelf.app.ui.components.EmptyState
 import com.docshelf.app.ui.permission.PermissionContent
 import com.docshelf.app.ui.permission.rememberStorageAccessState
@@ -259,6 +261,23 @@ fun HomeScreen(
                     consentLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
                 }
             }
+        }
+    }
+
+    // Shake with files selected → the action chosen in Settings. Sensor is off otherwise.
+    val shake = viewModel.shakeAction
+    ShakeEffect(enabled = state.isSelecting && shake != ShakeAction.Off) {
+        val docs = viewModel.selectedDocuments()
+        if (docs.isEmpty()) return@ShakeEffect
+        viewModel.onShake()
+        when (viewModel.shakeAction) {
+            ShakeAction.Off -> Unit
+            // With a trash: straight away, with Undo. Without one (Android 8–10): ask first.
+            ShakeAction.Delete -> if (viewModel.hasTrash) viewModel.deleteSelected() else deleteFor = docs
+            ShakeAction.Share -> showResult(context.shareDocuments(docs), docs[0])
+            ShakeAction.Star -> viewModel.starSelected()
+            ShakeAction.AddToFolder -> addToFolderFor = docs
+            ShakeAction.ClearSelection -> viewModel.clearSelection()
         }
     }
 
