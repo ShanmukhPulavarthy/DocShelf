@@ -85,7 +85,8 @@ data class HomeUiState(
     /** Documents visible right now (what "Select all" selects). */
     fun visibleDocuments(): List<Document> = when {
         openFolder != null -> openFolder.documents
-        selectedTab == DocTab.Starred -> (starred + frequent).distinctBy { it.id }
+        // Select all on Starred means the starred files, not "Frequently opened".
+        selectedTab == DocTab.Starred -> starred
         selectedTab == DocTab.Folders -> emptyList()
         else -> documentsFor(selectedTab)
     }
@@ -122,7 +123,7 @@ class HomeViewModel(
 
     private val openFolderId = MutableStateFlow<String?>(null)
     private val selection = MutableStateFlow<Set<Long>>(emptySet())
-    private val swipes = settings.map { it.swipeRight to it.swipeLeft }.distinctUntilChanged()
+    private val swipes = settings.map { Triple(it.swipeRight, it.swipeLeft, it.allDocsTypes) }.distinctUntilChanged()
 
     private val _pageInfo = MutableStateFlow<Map<Long, PageInfo>>(emptyMap())
 
@@ -139,7 +140,7 @@ class HomeViewModel(
 
     private val documents = MutableStateFlow<List<Document>?>(null)
     private val refreshing = MutableStateFlow(false)
-    private val selectedTab = MutableStateFlow(DocTab.Pdf)
+    private val selectedTab = MutableStateFlow(settings.value.defaultTab)
     private val sort = settings.map { it.sort }.distinctUntilChanged()
     private val tabOrder = settings.map { it.tabOrder }.distinctUntilChanged()
     private var loadJob: Job? = null
@@ -192,7 +193,9 @@ class HomeViewModel(
                 selectedTab = tab,
                 activeQuery = q,
                 sort = sortOption,
-                documentsByTab = DocTab.entries.associateWith { t -> sorted.filter(t::matches) },
+                documentsByTab = DocTab.entries.associateWith { t ->
+                    if (t == DocTab.All) sorted.filter { it.type in swipe.third } else sorted.filter(t::matches)
+                },
                 tabOrder = order,
                 scrollToTopRequest = scrollRequest,
             )

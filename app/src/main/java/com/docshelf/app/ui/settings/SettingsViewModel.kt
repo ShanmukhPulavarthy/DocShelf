@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.docshelf.app.DocShelfApp
 import com.docshelf.app.data.SettingsRepository
 import com.docshelf.app.domain.AppSettings
+import com.docshelf.app.domain.DocTab
+import com.docshelf.app.domain.DocType
 import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.domain.ThemeMode
 import com.docshelf.app.haptics.HapticsManager
@@ -64,6 +66,16 @@ class SettingsViewModel(
     }
 
     fun onBack() = haptics.menuAction()
+
+    fun setDefaultTab(tab: DocTab) {
+        haptics.themeSelect()
+        viewModelScope.launch { repository.setDefaultTab(tab) }
+    }
+
+    fun setAllDocsTypes(types: Set<DocType>) {
+        haptics.confirm()
+        viewModelScope.launch { repository.setAllDocsTypes(types) }
+    }
 
     fun onMenuOpen() = haptics.menuAction()
 

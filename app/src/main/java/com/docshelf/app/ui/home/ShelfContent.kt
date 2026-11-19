@@ -74,6 +74,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -455,16 +461,27 @@ fun FolderDetail(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    /** Shown instead of the folder header while selecting files. */
+    /** Shown under the folder's search field while selecting files. */
     selectionBar: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val folder = entry.folder
     var menu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    // Search inside this folder only.
+    var query by remember(folder.id) { mutableStateOf("") }
+    val shown = remember(entry.documents, query) {
+        val q = query.trim()
+        if (q.isEmpty()) entry.documents else entry.documents.filter { it.name.contains(q, ignoreCase = true) }
+    }
+    val focusManager = LocalFocusManager.current
+    BackHandler(enabled = query.isNotEmpty()) {
+        query = ""
+        focusManager.clearFocus()
+    }
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.statusBarsPadding()) {
-            if (selectionBar != null) selectionBar() else Row(
+            Row(
                 Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -507,13 +524,54 @@ fun FolderDetail(
             if (folder.isSmart) {
                 Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { KeywordChips(folder.keywords) }
             }
+            if (entry.documents.isNotEmpty()) {
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search in ${folder.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(painterResource(R.drawable.ic_close), "Clear search")
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    shape = CircleShape,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            if (selectionBar != null) {
+                selectionBar()
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (entry.documents.isEmpty()) {
+                if (shown.isEmpty() && query.isNotBlank()) {
+                    item(key = "no-results") {
+                        Column(Modifier.fillParentMaxSize(), verticalArrangement = Arrangement.Center) {
+                            EmptyState(
+                                icon = R.drawable.ic_search_off,
+                                headline = "No results for “${query.trim()}”",
+                                supporting = "No file in this folder has that in its name.",
+                            )
+                        }
+                    }
+                } else if (entry.documents.isEmpty()) {
                     item(key = "empty") {
                         Column(Modifier.fillParentMaxSize(), verticalArrangement = Arrangement.Center) {
                             EmptyState(
@@ -528,7 +586,7 @@ fun FolderDetail(
                         }
                     }
                 } else {
-                    items(entry.documents, key = { it.id }) { doc ->
+                    items(shown, key = { it.id }) { doc ->
                         DocumentItem(doc, controller, Modifier.animateItem())
                     }
                 }

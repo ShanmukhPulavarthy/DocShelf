@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -108,6 +109,7 @@ fun HomeScreen(
     val focusManager = LocalFocusManager.current
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var searchFocused by remember { mutableStateOf(false) }
 
     // Press-and-hold menus, sheets and dialogs.
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -216,6 +218,14 @@ fun HomeScreen(
                 viewModel.onMenuAction()
                 addToFolderFor = viewModel.selectedDocuments()
             },
+            onRename = if (state.selectedIds.size == 1) {
+                {
+                    viewModel.onMenuAction()
+                    renameFor = viewModel.selectedDocuments().firstOrNull()
+                }
+            } else {
+                null
+            },
             onShare = {
                 viewModel.onMenuAction()
                 val docs = viewModel.selectedDocuments()
@@ -279,10 +289,7 @@ fun HomeScreen(
             },
             topBar = {
                 Column(Modifier.statusBarsPadding()) {
-                    if (access.isGranted && state.isSelecting && state.openFolder == null) {
-                        selectionBar()
-                    }
-                    if (access.isGranted && !(state.isSelecting && state.openFolder == null)) {
+                    if (access.isGranted) {
                         SearchRow(
                             query = query,
                             placeholder = when (state.selectedTab) {
@@ -294,7 +301,12 @@ fun HomeScreen(
                             onQueryChange = viewModel::onQueryChange,
                             onClear = viewModel::clearQuery,
                             onOpenSettings = onOpenSettings,
+                            modifier = Modifier.onFocusChanged { searchFocused = it.hasFocus },
                         )
+                    }
+                    // Selection bar sits under the search, so you can keep searching and adding files.
+                    if (access.isGranted && state.isSelecting && state.openFolder == null) {
+                        selectionBar()
                     }
                     if (access.isGranted) {
                         DocTabRow(
@@ -341,6 +353,11 @@ fun HomeScreen(
         // One folder, full screen, sliding in over the tabs.
         val openFolder = state.openFolder
         BackHandler(enabled = openFolder != null) { viewModel.closeFolder() }
+        // Back while searching ends the search instead of leaving the app.
+        BackHandler(enabled = openFolder == null && (query.isNotEmpty() || searchFocused)) {
+            viewModel.clearQuery()
+            focusManager.clearFocus()
+        }
         // Registered later, so back first leaves selection mode, then the folder.
         BackHandler(enabled = state.isSelecting) { viewModel.clearSelection() }
         // Standard Material "shared axis" style: a short fade with a small slide, no bounce.
@@ -485,6 +502,7 @@ private fun ResultCount(state: HomeUiState) {
     val count = state.countFor(state.selectedTab)
     val noun = when (state.selectedTab) {
         DocTab.Folders -> if (count == 1) "folder" else "folders"
+        DocTab.Fonts -> if (count == 1) "font" else "fonts"
         else -> if (count == 1) "document" else "documents"
     }
     val text = when {

@@ -440,12 +440,14 @@ fun SelectionBar(
     onSelectAll: () -> Unit,
     onStar: () -> Unit,
     onAddToFolder: () -> Unit,
+    /** Shown only when exactly one file is selected. */
+    onRename: (() -> Unit)?,
     onShare: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp).height(56.dp),
+        modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp).height(56.dp),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
@@ -471,6 +473,11 @@ fun SelectionBar(
             }
             IconButton(onClick = onAddToFolder, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(R.drawable.ic_create_new_folder), contentDescription = "Add to folder")
+            }
+            if (onRename != null) {
+                IconButton(onClick = onRename, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(R.drawable.ic_edit), contentDescription = "Rename")
+                }
             }
             IconButton(onClick = onShare, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(R.drawable.ic_share), contentDescription = "Share")

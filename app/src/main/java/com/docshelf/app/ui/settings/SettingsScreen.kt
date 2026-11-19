@@ -63,6 +63,15 @@ import com.docshelf.app.BuildConfig
 import com.docshelf.app.R
 import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.data.AppIcon
+import com.docshelf.app.domain.DocTab
+import com.docshelf.app.domain.DocType
+import com.docshelf.app.ui.theme.iconRes
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.ui.res.colorResource
@@ -120,6 +129,16 @@ fun SettingsScreen(
             item {
                 ThemeOptions(selected = settings.themeMode, onSelect = viewModel::selectTheme)
             }
+            item { SectionHeader("Home screen") }
+            item {
+                HomeScreenSettings(
+                    defaultTab = settings.defaultTab,
+                    allDocsTypes = settings.allDocsTypes,
+                    onOpen = viewModel::onMenuOpen,
+                    onDefaultTab = viewModel::setDefaultTab,
+                    onAllDocsTypes = viewModel::setAllDocsTypes,
+                )
+            }
             item { SectionHeader("App icon") }
             item {
                 val icon by viewModel.appIcon.collectAsStateWithLifecycle()
@@ -145,12 +164,12 @@ fun SettingsScreen(
             }
             item { SectionHeader("Files") }
             item {
-                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ListItem(
                         headlineContent = { Text("Recently deleted", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text("Restore files from the last 30 days") },
                         leadingContent = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
-                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         modifier = Modifier.clickable {
                             viewModel.onMenuOpen()
                             onOpenTrash()
@@ -240,7 +259,7 @@ private fun ThemeOptionCard(
         label = "morph",
     )
     val container by animateColorAsState(
-        if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
+        if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
         motion.defaultEffectsSpec(),
         label = "container",
     )
@@ -331,7 +350,7 @@ private fun HapticsSetting(
 ) {
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         ListItem(
             headlineContent = { Text("Haptic feedback", style = MaterialTheme.typography.titleMedium) },
@@ -363,7 +382,7 @@ private fun HapticsSetting(
                     },
                 )
             },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         )
     }
 }
@@ -372,7 +391,7 @@ private fun HapticsSetting(
 private fun AboutCard() {
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         ListItem(
             headlineContent = { Text("DocShelf", style = MaterialTheme.typography.titleMedium) },
@@ -393,7 +412,7 @@ private fun AboutCard() {
                     )
                 }
             },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         )
     }
 }
@@ -405,7 +424,7 @@ private fun SwipeSettings(
     onOpen: () -> Unit,
     onChange: (right: SwipeAction, left: SwipeAction) -> Unit,
 ) {
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(vertical = 6.dp)) {
             SwipeRow("Swipe right", R.drawable.ic_arrow_forward, right, onOpen) { onChange(it, left) }
             SwipeRow("Swipe left", R.drawable.ic_arrow_back, left, onOpen) { onChange(right, it) }
@@ -440,7 +459,7 @@ private fun SwipeRow(
                     )
                 }
             },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             modifier = Modifier.clickable {
                 onOpen()
                 open = true
@@ -473,7 +492,7 @@ private fun SwipeRow(
 
 @Composable
 private fun AppIconPicker(selected: AppIcon, onSelect: (AppIcon) -> Unit) {
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 AppIcon.entries.forEach { icon ->
@@ -547,5 +566,112 @@ private fun IconStyleOption(icon: AppIcon, selected: Boolean, onClick: () -> Uni
         }
         Spacer(Modifier.height(6.dp))
         Text(icon.label, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** Readable name of a document type, as used on the tabs. */
+private fun DocType.title(): String = DocTab.entries.first { it.type == this }.title
+
+@Composable
+private fun HomeScreenSettings(
+    defaultTab: DocTab,
+    allDocsTypes: Set<DocType>,
+    onOpen: () -> Unit,
+    onDefaultTab: (DocTab) -> Unit,
+    onAllDocsTypes: (Set<DocType>) -> Unit,
+) {
+    var tabMenu by remember { mutableStateOf(false) }
+    var typesDialog by remember { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(vertical = 6.dp)) {
+            Box {
+                ListItem(
+                    headlineContent = { Text("Open on", style = MaterialTheme.typography.titleMedium) },
+                    supportingContent = { Text("${defaultTab.title} tab when DocShelf starts") },
+                    leadingContent = { Icon(painterResource(defaultTab.iconRes()), contentDescription = null) },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.clickable {
+                        onOpen()
+                        tabMenu = true
+                    },
+                )
+                DropdownMenu(
+                    expanded = tabMenu,
+                    onDismissRequest = { tabMenu = false },
+                    offset = DpOffset(56.dp, 0.dp),
+                    shape = RoundedCornerShape(20.dp),
+                ) {
+                    DocTab.entries.forEach { tab ->
+                        DropdownMenuItem(
+                            text = { Text(tab.title) },
+                            leadingIcon = { Icon(painterResource(tab.iconRes()), contentDescription = null) },
+                            trailingIcon = if (tab == defaultTab) {
+                                { Icon(painterResource(R.drawable.ic_check), contentDescription = "Current") }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                tabMenu = false
+                                if (tab != defaultTab) onDefaultTab(tab)
+                            },
+                        )
+                    }
+                }
+            }
+            ListItem(
+                headlineContent = { Text("“All Docs” shows", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = {
+                    Text(
+                        DocType.entries.filter { it in allDocsTypes }.joinToString(", ") { it.title() }.ifEmpty { "Nothing" },
+                    )
+                },
+                leadingContent = { Icon(painterResource(R.drawable.ic_doc_all), contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.clickable {
+                    onOpen()
+                    typesDialog = true
+                },
+            )
+        }
+    }
+    if (typesDialog) {
+        var picked by remember { mutableStateOf(allDocsTypes) }
+        AlertDialog(
+            onDismissRequest = { typesDialog = false },
+            icon = { Icon(painterResource(R.drawable.ic_doc_all), contentDescription = null) },
+            title = { Text("“All Docs” shows") },
+            text = {
+                Column {
+                    DocType.entries.forEach { type ->
+                        val checked = type in picked
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { picked = if (checked) picked - type else picked + type },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = checked, onCheckedChange = { picked = if (it) picked + type else picked - type })
+                            Icon(painterResource(type.iconRes()), contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(type.title(), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        typesDialog = false
+                        onAllDocsTypes(picked)
+                    },
+                    enabled = picked.isNotEmpty(),
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("Done") }
+            },
+            dismissButton = {
+                TextButton(onClick = { typesDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            },
+        )
     }
 }

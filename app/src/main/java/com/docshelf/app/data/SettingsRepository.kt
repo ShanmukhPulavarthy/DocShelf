@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.docshelf.app.domain.AppSettings
 import com.docshelf.app.domain.DocTab
+import com.docshelf.app.domain.DocType
 import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
 import com.docshelf.app.domain.SwipeAction
@@ -45,6 +46,10 @@ class SettingsRepository(context: Context) {
         it[SWIPE_LEFT] = left.name
     }
 
+    suspend fun setDefaultTab(tab: DocTab) = store.edit { it[DEFAULT_TAB] = tab.name }
+
+    suspend fun setAllDocsTypes(types: Set<DocType>) = store.edit { it[ALL_DOCS_TYPES] = types.joinToString(",") { t -> t.name } }
+
     suspend fun setAltSignature(alt: Boolean) = store.edit { it[ALT_SIGNATURE] = alt }
 
     suspend fun setTabOrder(order: List<DocTab>) = store.edit { it[TAB_ORDER] = order.joinToString(",") { t -> t.name } }
@@ -70,6 +75,9 @@ class SettingsRepository(context: Context) {
             altSignature = this[ALT_SIGNATURE] ?: false,
             swipeRight = enumOrNull<SwipeAction>(this[SWIPE_RIGHT]) ?: defaults.swipeRight,
             swipeLeft = enumOrNull<SwipeAction>(this[SWIPE_LEFT]) ?: defaults.swipeLeft,
+            defaultTab = enumOrNull<DocTab>(this[DEFAULT_TAB]) ?: defaults.defaultTab,
+            allDocsTypes = this[ALL_DOCS_TYPES]?.split(',')?.mapNotNull { enumOrNull<DocType>(it) }?.toSet()
+                ?: defaults.allDocsTypes,
         )
     }
 
@@ -85,5 +93,7 @@ class SettingsRepository(context: Context) {
         val ALT_SIGNATURE = booleanPreferencesKey("alt_signature")
         val SWIPE_RIGHT = stringPreferencesKey("swipe_right")
         val SWIPE_LEFT = stringPreferencesKey("swipe_left")
+        val DEFAULT_TAB = stringPreferencesKey("default_tab")
+        val ALL_DOCS_TYPES = stringPreferencesKey("all_docs_types")
     }
 }

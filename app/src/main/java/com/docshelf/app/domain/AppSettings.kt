@@ -44,4 +44,8 @@ data class AppSettings(
     val swipeRight: SwipeAction = SwipeAction.Rename,
     /** Swipe left (end → start). */
     val swipeLeft: SwipeAction = SwipeAction.Delete,
+    /** Tab shown when the app starts (independent of the tab order). */
+    val defaultTab: DocTab = DocTab.Pdf,
+    /** Types the "All Docs" tab includes. */
+    val allDocsTypes: Set<DocType> = DocType.entries.toSet() - DocType.Font,
 )
