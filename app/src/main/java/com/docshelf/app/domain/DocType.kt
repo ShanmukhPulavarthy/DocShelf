@@ -54,6 +54,10 @@ enum class DocType(
             "application/vnd.ms-opentype",
         ),
         extensions = setOf("ttf", "otf"),
+    ),
+    Apk(
+        mimeTypes = setOf("application/vnd.android.package-archive"),
+        extensions = setOf("apk"),
     );
 
     companion object {
@@ -94,6 +98,7 @@ enum class DocType(
             "txt" -> "text/plain"
             "ttf" -> "font/ttf"
             "otf" -> "font/otf"
+            "apk" -> "application/vnd.android.package-archive"
             else -> null
         }
     }
@@ -109,6 +114,7 @@ enum class DocTab(val title: String, val type: DocType?, val kind: Kind = Kind.T
     Excel("Excel", DocType.Excel),
     Text("Text", DocType.Text),
     Fonts("Fonts", DocType.Font),
+    Apks("APKs", DocType.Apk),
     All("All Docs", null, Kind.All);
 
     enum class Kind { Type, All, Starred, Folders }
@@ -119,7 +125,7 @@ enum class DocTab(val title: String, val type: DocType?, val kind: Kind = Kind.T
     /** "All Docs" means documents, so fonts only appear in their own tab. */
     fun matches(document: Document) = when (kind) {
         Kind.Type -> document.type == type
-        Kind.All -> document.type != DocType.Font
+        Kind.All -> document.type != DocType.Font && document.type != DocType.Apk
         Kind.Starred, Kind.Folders -> false
     }
 }

@@ -77,8 +77,7 @@ data class HomeUiState(
     val openFolder: FolderEntry? = null,
     /** Multi-select (Gmail style). Empty = not selecting. */
     val selectedIds: Set<Long> = emptySet(),
-    val swipeRight: SwipeAction = SwipeAction.Rename,
-    val swipeLeft: SwipeAction = SwipeAction.Delete,
+    val swipe: SwipePrefs = SwipePrefs(),
 ) {
     val isSelecting: Boolean get() = selectedIds.isNotEmpty()
 
@@ -98,6 +97,17 @@ data class HomeUiState(
         else -> documentsFor(tab).size
     }
 }
+
+/** Swipe-related settings, bundled for the lists. */
+data class SwipePrefs(
+    val right: SwipeAction = SwipeAction.Rename,
+    val left: SwipeAction = SwipeAction.Delete,
+    val apkRight: SwipeAction = SwipeAction.Install,
+    val apkLeft: SwipeAction = SwipeAction.Delete,
+    /** Null = file swipes work from anywhere on the card. */
+    val edgeFraction: Float? = 0.15f,
+    val tabSwipes: Boolean = true,
+)
 
 data class FolderEntry(val folder: Folder, val documents: List<Document>)
 
@@ -123,7 +133,19 @@ class HomeViewModel(
 
     private val openFolderId = MutableStateFlow<String?>(null)
     private val selection = MutableStateFlow<Set<Long>>(emptySet())
-    private val swipes = settings.map { Triple(it.swipeRight, it.swipeLeft, it.allDocsTypes) }.distinctUntilChanged()
+    private val swipes = settings.map {
+        Pair(
+            SwipePrefs(
+                right = it.swipeRight,
+                left = it.swipeLeft,
+                apkRight = it.apkSwipeRight,
+                apkLeft = it.apkSwipeLeft,
+                edgeFraction = it.edgeFraction.takeIf { _ -> it.edgeSwipes },
+                tabSwipes = it.tabSwipes,
+            ),
+            it.allDocsTypes,
+        )
+    }.distinctUntilChanged()
 
     private val _pageInfo = MutableStateFlow<Map<Long, PageInfo>>(emptyMap())
 
@@ -186,15 +208,14 @@ class HomeViewModel(
                 suggestions = if (q.isEmpty() && docs != null) suggestFolders(all, shelfData) else emptyList(),
                 openFolder = folders.firstOrNull { it.folder.id == folderId },
                 selectedIds = selected.filterTo(HashSet()) { it in byId },
-                swipeRight = swipe.first,
-                swipeLeft = swipe.second,
+                swipe = swipe.first,
                 isLoading = docs == null,
                 isRefreshing = isRefreshing,
                 selectedTab = tab,
                 activeQuery = q,
                 sort = sortOption,
                 documentsByTab = DocTab.entries.associateWith { t ->
-                    if (t == DocTab.All) sorted.filter { it.type in swipe.third } else sorted.filter(t::matches)
+                    if (t == DocTab.All) sorted.filter { it.type in swipe.second } else sorted.filter(t::matches)
                 },
                 tabOrder = order,
                 scrollToTopRequest = scrollRequest,
@@ -240,6 +261,13 @@ class HomeViewModel(
             selection.value = emptySet()
             selectedTab.value = tab
         }
+    }
+
+    /** Swipe across the middle of the list: next (+1) or previous (-1) tab in the user's order. */
+    fun swipeTab(direction: Int) {
+        val order = settings.value.tabOrder
+        val next = order.getOrNull(order.indexOf(selectedTab.value) + direction) ?: return
+        selectTab(next)
     }
 
     /** Tab drag: started (press-and-hold), passed another tab, dropped. */

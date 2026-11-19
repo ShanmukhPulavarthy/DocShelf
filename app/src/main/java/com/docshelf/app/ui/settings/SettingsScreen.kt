@@ -62,6 +62,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.docshelf.app.BuildConfig
 import com.docshelf.app.R
 import com.docshelf.app.domain.SwipeAction
+import com.docshelf.app.domain.DocumentSwipeActions
+import androidx.compose.material3.Slider
 import com.docshelf.app.data.AppIcon
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.DocType
@@ -158,8 +160,30 @@ fun SettingsScreen(
                 SwipeSettings(
                     right = settings.swipeRight,
                     left = settings.swipeLeft,
+                    options = DocumentSwipeActions,
                     onOpen = viewModel::onMenuOpen,
                     onChange = viewModel::setSwipe,
+                )
+            }
+            item { SectionHeader("Swipe on an APK") }
+            item {
+                SwipeSettings(
+                    right = settings.apkSwipeRight,
+                    left = settings.apkSwipeLeft,
+                    options = SwipeAction.entries,
+                    onOpen = viewModel::onMenuOpen,
+                    onChange = viewModel::setApkSwipe,
+                )
+            }
+            item { SectionHeader("Swipe areas") }
+            item {
+                SwipeAreaSettings(
+                    edgeSwipes = settings.edgeSwipes,
+                    edgeFraction = settings.edgeFraction,
+                    tabSwipes = settings.tabSwipes,
+                    onToggle = viewModel::onToggle,
+                    onStep = viewModel::onSliderStep,
+                    onChange = viewModel::setSwipeAreas,
                 )
             }
             item { SectionHeader("Files") }
@@ -421,13 +445,14 @@ private fun AboutCard() {
 private fun SwipeSettings(
     right: SwipeAction,
     left: SwipeAction,
+    options: List<SwipeAction>,
     onOpen: () -> Unit,
     onChange: (right: SwipeAction, left: SwipeAction) -> Unit,
 ) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(vertical = 6.dp)) {
-            SwipeRow("Swipe right", R.drawable.ic_arrow_forward, right, onOpen) { onChange(it, left) }
-            SwipeRow("Swipe left", R.drawable.ic_arrow_back, left, onOpen) { onChange(right, it) }
+            SwipeRow("Swipe right", R.drawable.ic_arrow_forward, right, options, onOpen) { onChange(it, left) }
+            SwipeRow("Swipe left", R.drawable.ic_arrow_back, left, options, onOpen) { onChange(right, it) }
         }
     }
 }
@@ -437,6 +462,7 @@ private fun SwipeRow(
     title: String,
     @DrawableRes directionIcon: Int,
     value: SwipeAction,
+    options: List<SwipeAction>,
     onOpen: () -> Unit,
     onSelect: (SwipeAction) -> Unit,
 ) {
@@ -471,7 +497,7 @@ private fun SwipeRow(
             offset = DpOffset(56.dp, 0.dp),
             shape = RoundedCornerShape(20.dp),
         ) {
-            SwipeAction.entries.forEach { action ->
+            options.forEach { action ->
                 DropdownMenuItem(
                     text = { Text(action.label) },
                     leadingIcon = { Icon(painterResource(action.iconRes()), contentDescription = null) },
@@ -673,5 +699,67 @@ private fun HomeScreenSettings(
                 TextButton(onClick = { typesDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
+    }
+}
+
+@Composable
+private fun SwipeAreaSettings(
+    edgeSwipes: Boolean,
+    edgeFraction: Float,
+    tabSwipes: Boolean,
+    onToggle: () -> Unit,
+    onStep: () -> Unit,
+    onChange: (edgeSwipes: Boolean, edgeFraction: Float, tabSwipes: Boolean) -> Unit,
+) {
+    // Slider moves locally; saved when the finger lifts. 10 %, 15 %, … 35 %.
+    var fraction by remember(edgeFraction) { mutableStateOf(edgeFraction) }
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(vertical = 6.dp)) {
+            ListItem(
+                headlineContent = { Text("File swipes from card edges only", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = {
+                    Text(
+                        if (edgeSwipes) {
+                            "Start a swipe on the outer ${(fraction * 100).toInt()} % of a card (left strip → swipe right, right strip → swipe left)."
+                        } else {
+                            "A swipe anywhere on a card does the file action."
+                        },
+                    )
+                },
+                trailingContent = {
+                    Switch(checked = edgeSwipes, onCheckedChange = {
+                        onToggle()
+                        onChange(it, fraction, tabSwipes)
+                    })
+                },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            )
+            if (edgeSwipes) {
+                Slider(
+                    value = fraction,
+                    onValueChange = {
+                        if ((it * 100).toInt() / 5 != (fraction * 100).toInt() / 5) onStep()
+                        fraction = it
+                    },
+                    onValueChangeFinished = { onChange(true, fraction, tabSwipes) },
+                    valueRange = 0.10f..0.35f,
+                    steps = 4,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
+            ListItem(
+                headlineContent = { Text("Swipe across the list to change tabs", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = {
+                    Text(if (edgeSwipes) "Swipes in the middle of the list move to the next or previous tab." else "Turn on edge-only file swipes to leave room for this.")
+                },
+                trailingContent = {
+                    Switch(checked = tabSwipes, onCheckedChange = {
+                        onToggle()
+                        onChange(edgeSwipes, fraction, it)
+                    })
+                },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            )
+        }
     }
 }

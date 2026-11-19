@@ -42,6 +42,11 @@ private val FontPalette = Palette(
     dark = DocColors(Color(0xFF7ED9C9), Color(0xFF00504A), Color(0xFFB2F0E6)),
 )
 
+private val ApkPalette = Palette(
+    light = DocColors(Color(0xFF4E7D18), Color(0xFFD5F0B2), Color(0xFF112000)),
+    dark = DocColors(Color(0xFFA6D876), Color(0xFF2F5000), Color(0xFFD5F0B2)),
+)
+
 private val StarredPalette = Palette(
     light = DocColors(Color(0xFFB26A00), Color(0xFFFFDDB3), Color(0xFF291800)),
     dark = DocColors(Color(0xFFFFB951), Color(0xFF653E00), Color(0xFFFFDDB3)),
@@ -62,6 +67,7 @@ fun docColors(type: DocType?): DocColors {
         DocType.Excel -> ExcelPalette
         DocType.Text -> TextPalette
         DocType.Font -> FontPalette
+        DocType.Apk -> ApkPalette
         null -> null
     }
     return paletteColors(palette)
@@ -91,6 +97,7 @@ fun DocType?.iconRes(): Int = when (this) {
     DocType.Excel -> R.drawable.ic_doc_sheet
     DocType.Text -> R.drawable.ic_doc_text
     DocType.Font -> R.drawable.ic_doc_font
+    DocType.Apk -> R.drawable.ic_doc_apk
     null -> R.drawable.ic_doc_all
 }
 

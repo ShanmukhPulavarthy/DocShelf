@@ -61,6 +61,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -185,6 +188,7 @@ fun HomeScreen(
             SwipeAction.Star -> viewModel.toggleStar(document)
             SwipeAction.AddToFolder -> addToFolderFor = listOf(document)
             SwipeAction.Info -> infoFor = document
+            SwipeAction.Install -> onOpen(document) // ACTION_VIEW on an APK opens the installer
         }
     }
 
@@ -194,8 +198,8 @@ fun HomeScreen(
         starredIds = state.starredIds,
         currentFolder = state.openFolder?.folder,
         menuFor = menuFor,
-        swipeRight = state.swipeRight,
-        swipeLeft = state.swipeLeft,
+        swipe = state.swipe,
+        apkInfo = { (context.applicationContext as com.docshelf.app.DocShelfApp).apkInfo.load(it) },
         onOpen = onOpen,
         onLongPress = onLongPress,
         onToggleStar = viewModel::toggleStar,
@@ -345,6 +349,7 @@ fun HomeScreen(
                     onFolderDragStart = viewModel::onFolderDragStart,
                     onFolderDragSwap = viewModel::onFolderDragSwap,
                     onReorderFolders = viewModel::reorderFolders,
+                    onSwipeTab = viewModel::swipeTab,
                     modifier = contentModifier,
                 )
             }
@@ -554,8 +559,30 @@ private fun TabContent(
     onFolderDragStart: () -> Unit,
     onFolderDragSwap: () -> Unit,
     onReorderFolders: (List<String>) -> Unit,
+    onSwipeTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Swipe across the middle of the list → next / previous tab. Card edges keep their own
+    // file swipes (they consume the drag first), and vertical scrolling is unaffected.
+    val tabSwipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
+    val currentOnSwipeTab by rememberUpdatedState(onSwipeTab)
+    val tabSwipeModifier = if (state.swipe.tabSwipes && !state.isSelecting) {
+        Modifier.pointerInput(Unit) {
+            var total = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { total = 0f },
+                onHorizontalDrag = { change, amount ->
+                    change.consume()
+                    total += amount
+                },
+                onDragEnd = {
+                    if (total <= -tabSwipeThreshold) currentOnSwipeTab(1) else if (total >= tabSwipeThreshold) currentOnSwipeTab(-1)
+                },
+            )
+        }
+    } else {
+        Modifier
+    }
     val pullState = rememberPullToRefreshState()
     val motion = MaterialTheme.motionScheme
     val isRefreshing by rememberUpdatedState(state.isRefreshing)
@@ -583,6 +610,7 @@ private fun TabContent(
     ) {
         AnimatedContent(
             targetState = state.selectedTab,
+            modifier = tabSwipeModifier,
             transitionSpec = {
                 val order = state.tabOrder
                 val direction = if (order.indexOf(targetState) > order.indexOf(initialState)) 1 else -1

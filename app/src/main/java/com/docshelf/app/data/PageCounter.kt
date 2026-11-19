@@ -44,7 +44,7 @@ class PageCounter(context: Context) {
         DocType.Word -> document.extension in setOf("docx", "odt")
         DocType.PowerPoint -> document.extension == "pptx"
         DocType.Excel -> document.extension in setOf("xlsx", "ods")
-        DocType.Text, DocType.Font -> false
+        DocType.Text, DocType.Font, DocType.Apk -> false
     }
 
     /** Cached results only (instant). */

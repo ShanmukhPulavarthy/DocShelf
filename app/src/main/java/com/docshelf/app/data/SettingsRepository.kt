@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.docshelf.app.domain.AppSettings
@@ -46,6 +47,17 @@ class SettingsRepository(context: Context) {
         it[SWIPE_LEFT] = left.name
     }
 
+    suspend fun setApkSwipeActions(right: SwipeAction, left: SwipeAction) = store.edit {
+        it[APK_SWIPE_RIGHT] = right.name
+        it[APK_SWIPE_LEFT] = left.name
+    }
+
+    suspend fun setSwipeAreas(edgeSwipes: Boolean, edgeFraction: Float, tabSwipes: Boolean) = store.edit {
+        it[EDGE_SWIPES] = edgeSwipes
+        it[EDGE_FRACTION] = edgeFraction
+        it[TAB_SWIPES] = tabSwipes
+    }
+
     suspend fun setDefaultTab(tab: DocTab) = store.edit { it[DEFAULT_TAB] = tab.name }
 
     suspend fun setAllDocsTypes(types: Set<DocType>) = store.edit { it[ALL_DOCS_TYPES] = types.joinToString(",") { t -> t.name } }
@@ -76,6 +88,11 @@ class SettingsRepository(context: Context) {
             swipeRight = enumOrNull<SwipeAction>(this[SWIPE_RIGHT]) ?: defaults.swipeRight,
             swipeLeft = enumOrNull<SwipeAction>(this[SWIPE_LEFT]) ?: defaults.swipeLeft,
             defaultTab = enumOrNull<DocTab>(this[DEFAULT_TAB]) ?: defaults.defaultTab,
+            edgeSwipes = this[EDGE_SWIPES] ?: defaults.edgeSwipes,
+            edgeFraction = (this[EDGE_FRACTION] ?: defaults.edgeFraction).coerceIn(0.10f, 0.35f),
+            tabSwipes = this[TAB_SWIPES] ?: defaults.tabSwipes,
+            apkSwipeRight = enumOrNull<SwipeAction>(this[APK_SWIPE_RIGHT]) ?: defaults.apkSwipeRight,
+            apkSwipeLeft = enumOrNull<SwipeAction>(this[APK_SWIPE_LEFT]) ?: defaults.apkSwipeLeft,
             allDocsTypes = this[ALL_DOCS_TYPES]?.split(',')?.mapNotNull { enumOrNull<DocType>(it) }?.toSet()
                 ?: defaults.allDocsTypes,
         )
@@ -95,5 +112,10 @@ class SettingsRepository(context: Context) {
         val SWIPE_LEFT = stringPreferencesKey("swipe_left")
         val DEFAULT_TAB = stringPreferencesKey("default_tab")
         val ALL_DOCS_TYPES = stringPreferencesKey("all_docs_types")
+        val EDGE_SWIPES = booleanPreferencesKey("edge_swipes")
+        val EDGE_FRACTION = floatPreferencesKey("edge_fraction")
+        val TAB_SWIPES = booleanPreferencesKey("tab_swipes")
+        val APK_SWIPE_RIGHT = stringPreferencesKey("apk_swipe_right")
+        val APK_SWIPE_LEFT = stringPreferencesKey("apk_swipe_left")
     }
 }

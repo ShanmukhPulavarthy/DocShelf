@@ -76,6 +76,13 @@ import com.docshelf.app.data.PageInfo
 import com.docshelf.app.domain.Document
 import com.docshelf.app.domain.Folder
 import com.docshelf.app.domain.SwipeAction
+import com.docshelf.app.domain.DocType
+import com.docshelf.app.data.ApkInfo
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
 import com.docshelf.app.ui.components.MorphShape
 import com.docshelf.app.ui.theme.docColors
 import com.docshelf.app.ui.theme.iconRes
@@ -92,8 +99,9 @@ class DocumentListController(
     val currentFolder: Folder?,
     /** Key ("<slot><id>") of the row whose compact menu is open. */
     val menuFor: String?,
-    val swipeRight: SwipeAction,
-    val swipeLeft: SwipeAction,
+    val swipe: SwipePrefs,
+    /** App name / version / icon for APK cards (loaded lazily). */
+    val apkInfo: suspend (Document) -> ApkInfo?,
     val onOpen: (Document) -> Unit,
     /** Press-and-hold; the key identifies the row (the same file can be listed twice). */
     val onLongPress: (Document, String) -> Unit,
@@ -116,9 +124,16 @@ fun DocumentItem(
     /** Distinguishes rows when one file appears twice on a screen (Starred + Frequently opened). */
     slot: String = "",
 ) {
-    val right = if (c.isSelecting) SwipeAction.None else c.swipeRight
-    val left = if (c.isSelecting) SwipeAction.None else c.swipeLeft
+    val isApk = document.type == DocType.Apk
+    val right = if (c.isSelecting) SwipeAction.None else if (isApk) c.swipe.apkRight else c.swipe.right
+    val left = if (c.isSelecting) SwipeAction.None else if (isApk) c.swipe.apkLeft else c.swipe.left
     val state = rememberSwipeToDismissBoxState()
+    // Edge-only swipes: remember where the finger went down. A swipe to the right must start on
+    // the left strip, a swipe to the left on the right strip; the middle is left for tab swipes.
+    var width by remember { mutableIntStateOf(0) }
+    var fromLeftEdge by remember { mutableStateOf(true) }
+    var fromRightEdge by remember { mutableStateOf(true) }
+    val fraction = c.swipe.edgeFraction
     val scope = rememberCoroutineScope()
     val onSwipe by rememberUpdatedState(c.onSwipe)
     val onThreshold by rememberUpdatedState(c.onSwipeThreshold)
@@ -132,9 +147,17 @@ fun DocumentItem(
 
     SwipeToDismissBox(
         state = state,
-        modifier = modifier,
-        enableDismissFromStartToEnd = right != SwipeAction.None,
-        enableDismissFromEndToStart = left != SwipeAction.None,
+        modifier = modifier
+            .onSizeChanged { width = it.width }
+            .pointerInput(fraction) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    fromLeftEdge = fraction == null || down.position.x <= width * fraction
+                    fromRightEdge = fraction == null || down.position.x >= width * (1f - fraction)
+                }
+            },
+        enableDismissFromStartToEnd = right != SwipeAction.None && fromLeftEdge,
+        enableDismissFromEndToStart = left != SwipeAction.None && fromRightEdge,
         onDismiss = { value ->
             val action = if (value == SwipeToDismissBoxValue.StartToEnd) right else left
             onSwipe(document, action)
@@ -193,6 +216,7 @@ fun SwipeAction.iconRes(): Int = when (this) {
     SwipeAction.Star -> R.drawable.ic_star
     SwipeAction.AddToFolder -> R.drawable.ic_create_new_folder
     SwipeAction.Info -> R.drawable.ic_info
+    SwipeAction.Install -> R.drawable.ic_install
 }
 
 private val CardIconMorph = Morph(MaterialShapes.Square, MaterialShapes.Cookie9Sided)
@@ -227,6 +251,9 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
     }
     val size = remember(document.sizeBytes) { Formatter.formatShortFileSize(context, document.sizeBytes) }
     val cardShape = RoundedCornerShape(24.dp)
+    val apk by produceState<ApkInfo?>(null, document.id, document.modifiedMillis) {
+        if (document.type == DocType.Apk) value = c.apkInfo(document)
+    }
 
     Box {
         ElevatedCard(
@@ -284,6 +311,8 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
                             // Counter-rotate so the tick isn't mirrored.
                             modifier = Modifier.size(28.dp).graphicsLayer { rotationY = 180f },
                         )
+                    } else if (apk?.icon != null) {
+                        Image(apk!!.icon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(40.dp))
                     } else {
                         Icon(
                             painterResource(document.type.iconRes()),
@@ -304,7 +333,12 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
                     Spacer(Modifier.size(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = listOfNotNull(date, size, c.pageInfo[document.id]?.label).joinToString(" · "),
+                            text = listOfNotNull(
+                                apk?.let { a -> listOfNotNull(a.label, a.version?.let { "v$it" }).joinToString(" ") },
+                                date,
+                                size,
+                                c.pageInfo[document.id]?.label,
+                            ).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

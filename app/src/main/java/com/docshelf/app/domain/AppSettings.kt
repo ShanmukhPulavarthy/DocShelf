@@ -30,7 +30,12 @@ enum class SwipeAction(val label: String) {
     Star("Star / unstar"),
     AddToFolder("Add to folder"),
     Info("File info"),
+    /** APKs only: open the system installer. */
+    Install("Install"),
 }
+
+/** Actions offered for normal documents (Install is APK-only). */
+val DocumentSwipeActions: List<SwipeAction> = SwipeAction.entries - SwipeAction.Install
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
@@ -47,5 +52,14 @@ data class AppSettings(
     /** Tab shown when the app starts (independent of the tab order). */
     val defaultTab: DocTab = DocTab.Pdf,
     /** Types the "All Docs" tab includes. */
-    val allDocsTypes: Set<DocType> = DocType.entries.toSet() - DocType.Font,
+    val allDocsTypes: Set<DocType> = DocType.entries.toSet() - DocType.Font - DocType.Apk,
+    /** File-action swipes only start on the outer strip of a card. */
+    val edgeSwipes: Boolean = true,
+    /** Width of that strip on each side, as a fraction of the card (0.10–0.35). */
+    val edgeFraction: Float = 0.15f,
+    /** A swipe across the middle of the list switches to the next / previous tab. */
+    val tabSwipes: Boolean = true,
+    /** Separate swipe actions for APK files. */
+    val apkSwipeRight: SwipeAction = SwipeAction.Install,
+    val apkSwipeLeft: SwipeAction = SwipeAction.Delete,
 )

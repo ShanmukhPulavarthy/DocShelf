@@ -67,6 +67,19 @@ class SettingsViewModel(
 
     fun onBack() = haptics.menuAction()
 
+    fun setApkSwipe(right: SwipeAction, left: SwipeAction) {
+        haptics.themeSelect()
+        viewModelScope.launch { repository.setApkSwipeActions(right, left) }
+    }
+
+    fun setSwipeAreas(edgeSwipes: Boolean, edgeFraction: Float, tabSwipes: Boolean) {
+        viewModelScope.launch { repository.setSwipeAreas(edgeSwipes, edgeFraction, tabSwipes) }
+    }
+
+    fun onSliderStep() = haptics.lightTap()
+
+    fun onToggle() = haptics.menuAction()
+
     fun setDefaultTab(tab: DocTab) {
         haptics.themeSelect()
         viewModelScope.launch { repository.setDefaultTab(tab) }

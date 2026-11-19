@@ -1,6 +1,7 @@
 package com.docshelf.app
 
 import android.app.Application
+import com.docshelf.app.data.ApkInfoLoader
 import com.docshelf.app.data.DocumentRepository
 import com.docshelf.app.data.FileActions
 import com.docshelf.app.data.PageCounter
@@ -34,6 +35,9 @@ class DocShelfApp : Application() {
         private set
     lateinit var shelf: ShelfStore
         private set
+
+    /** Created on first use (only when an APK card is shown). */
+    val apkInfo: ApkInfoLoader by lazy { ApkInfoLoader(this) }
 
     /**
      * Current settings. The first value is read synchronously, before any Activity starts,
