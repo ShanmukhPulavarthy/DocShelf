@@ -1,0 +1,4 @@
+<resources>
+    <!-- Material You icon background follows the wallpaper. -->
+    <color name="icon_bg_material">@android:color/system_accent1_100</color>
+</resources>

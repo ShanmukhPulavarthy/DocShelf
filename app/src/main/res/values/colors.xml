@@ -8,4 +8,6 @@
     <color name="icon_bg_white">#FFFFFFFF</color>
     <color name="icon_bg_purple">#FF5B3FD6</color>
     <color name="icon_bg_dark">#FF1F1D24</color>
+    <!-- Overridden in values-v31 with the wallpaper colour. -->
+    <color name="icon_bg_material">#FF5B3FD6</color>
 </resources>

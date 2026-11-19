@@ -75,6 +75,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.ui.res.colorResource
 import com.docshelf.app.domain.ThemeMode
@@ -520,14 +522,18 @@ private fun SwipeRow(
 private fun AppIconPicker(selected: AppIcon, onSelect: (AppIcon) -> Unit) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(16.dp)) {
-            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                AppIcon.entries.forEach { icon ->
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AppIcon.available.forEach { icon ->
                     IconStyleOption(icon, icon == selected) { onSelect(icon) }
                 }
             }
             Spacer(Modifier.height(12.dp))
             Text(
                 when (selected) {
+                    AppIcon.Material -> "Colours follow your wallpaper, like Android's Material You. They update when you change the wallpaper."
                     AppIcon.Theme -> "No background of its own: icon themes (like a Xiaomi theme's dark gradient) fill it in. Without a theme the bookshelf may sit straight on the wallpaper."
                     else -> "The home screen can take a few seconds to update. If the icon disappears from your home screen, add it again from the app drawer."
                 },

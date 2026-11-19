@@ -18,6 +18,16 @@ enum class AppIcon(
     White(".IconWhite", "White", R.color.icon_bg_white, R.mipmap.ic_launcher_foreground),
     Purple(".IconPurple", "Purple", R.color.icon_bg_purple, R.mipmap.ic_launcher_foreground_light),
     Dark(".IconDark", "Dark", R.color.icon_bg_dark, R.mipmap.ic_launcher_foreground_light),
+
+    /** Wallpaper colours (Android 12+ only). */
+    Material(".IconMaterial", "Material You", R.color.icon_bg_material, R.drawable.ic_launcher_foreground_material),
+    ;
+
+    companion object {
+        /** Styles this phone can show. */
+        val available: List<AppIcon>
+            get() = entries.filter { it != Material || android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S }
+    }
 }
 
 /**
