@@ -3,7 +3,7 @@ package com.docshelf.app.domain
 /**
  * A user folder. Folders are shortcuts: the real files never move.
  * - Smart folder: [keywords] not empty → every document whose name contains any keyword
- *   (case-sensitive: "QB" matches "QB_unit1.pdf" but not "qb.pdf"), plus anything added by hand.
+ *   (upper/lower case doesn't matter: "QB" matches "qb_unit1.pdf"), plus anything added by hand.
  * - Normal folder: no keywords → only the documents added by hand ([docIds]).
  */
 data class Folder(
@@ -18,7 +18,7 @@ data class Folder(
     fun contains(document: Document): Boolean =
         document.id in docIds || matchesKeywords(document.name)
 
-    fun matchesKeywords(name: String): Boolean = keywords.any { name.contains(it) }
+    fun matchesKeywords(name: String): Boolean = keywords.any { name.contains(it, ignoreCase = true) }
 }
 
 /** How often a document was opened from DocShelf. */
@@ -29,16 +29,65 @@ data class ShelfData(
     val folders: List<Folder> = emptyList(),
     val starred: Set<Long> = emptySet(),
     val opens: Map<Long, OpenStats> = emptyMap(),
-    /** Suggested keywords the user said no to (exact spelling). */
+    /** Suggested keywords the user said no to (stored as typed; compared by [keywordKey]). */
     val dismissedSuggestions: Set<String> = emptySet(),
 )
 
 /** A keyword the app noticed in several file names, offered as a smart folder. */
 data class FolderSuggestion(val keyword: String, val matchCount: Int)
 
-/** Splits "a, b ,c" into clean, distinct keywords. */
+/**
+ * Comparison key that treats similar keywords as one: case is ignored and a plural "s"/"es"
+ * is dropped, so "Assignment", "assignment" and "Assignments" share the key "assignment".
+ */
+fun keywordKey(word: String): String {
+    val w = word.trim().lowercase()
+    return when {
+        w.length > 4 && w.endsWith("es") && !w.endsWith("ses") -> w.dropLast(2)
+        w.length > 3 && w.endsWith("s") && !w.endsWith("ss") -> w.dropLast(1)
+        else -> w
+    }
+}
+
+/** Splits "a, b ,c" into clean keywords; similar ones are merged (the first spelling is kept). */
 fun parseKeywords(text: String): List<String> =
-    text.split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    text.split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy(::keywordKey)
+
+/** Keywords in [text] that were merged into an earlier similar one ("assignments" → "Assignment"). */
+fun mergedKeywords(text: String): List<Pair<String, String>> {
+    val seen = LinkedHashMap<String, String>()
+    val merged = ArrayList<Pair<String, String>>()
+    text.split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }.forEach { word ->
+        val kept = seen.getOrPut(keywordKey(word)) { word }
+        if (kept != word) merged += word to kept
+    }
+    return merged
+}
+
+/**
+ * Words from file names that look like [typed] (same key, or starting with it), most used
+ * first, with how many files contain them. Used under the Keywords field while typing.
+ */
+fun similarKeywords(documents: List<Document>, typed: String, exclude: List<String>, limit: Int = 6): List<FolderSuggestion> {
+    val t = typed.trim().lowercase()
+    if (t.length < 2) return emptyList()
+    val excluded = exclude.map(::keywordKey).toSet()
+    val counts = HashMap<String, MutableSet<Long>>()
+    val spelling = HashMap<String, MutableMap<String, Int>>()
+    for (doc in documents) {
+        if (doc.type == DocType.Font) continue
+        for (word in WORD_SPLIT.split(doc.baseName)) {
+            if (word.length < 2 || word.none(Char::isLetter)) continue
+            val key = keywordKey(word)
+            if (key in excluded || !(key.startsWith(keywordKey(t)) || word.lowercase().startsWith(t))) continue
+            counts.getOrPut(key) { HashSet() }.add(doc.id)
+            spelling.getOrPut(key) { HashMap() }.merge(word, 1, Int::plus)
+        }
+    }
+    return counts.entries.sortedByDescending { it.value.size }.take(limit).map { (key, ids) ->
+        FolderSuggestion(spelling[key]!!.maxBy { it.value }.key, ids.size)
+    }
+}
 
 /**
  * Finds words that appear in the names of at least [minFiles] documents and could become
@@ -50,24 +99,29 @@ fun suggestFolders(
     minFiles: Int = 3,
     limit: Int = 3,
 ): List<FolderSuggestion> {
-    // Keywords are case-sensitive, so "QB" and "qb" are different suggestions.
-    val taken = shelf.folders.flatMap { f -> f.keywords + f.name }.toSet()
+    // Similar words ("Assignment", "assignments") count as one suggestion.
+    val taken = shelf.folders.flatMap { f -> f.keywords + f.name }.map(::keywordKey).toSet()
+    val dismissed = shelf.dismissedSuggestions.map(::keywordKey).toSet()
     val perWord = HashMap<String, MutableSet<Long>>()
+    val spelling = HashMap<String, MutableMap<String, Int>>()
     for (doc in documents) {
         if (doc.type == DocType.Font) continue
-        val words = WORD_SPLIT.split(doc.baseName)
-            .filter { it.length >= 2 && it.any(Char::isLetter) }
-            .distinct()
+        val words = WORD_SPLIT.split(doc.baseName).filter { it.length >= 2 && it.any(Char::isLetter) }
         for (word in words) {
             val lower = word.lowercase()
             if (lower in STOP_WORDS || lower in DocType.allExtensions) continue
-            perWord.getOrPut(word) { HashSet() }.add(doc.id)
+            val key = keywordKey(word)
+            perWord.getOrPut(key) { HashSet() }.add(doc.id)
+            spelling.getOrPut(key) { HashMap() }.merge(word, 1, Int::plus)
         }
     }
     return perWord.asSequence()
-        .filter { (word, ids) -> ids.size >= minFiles && word !in taken && word !in shelf.dismissedSuggestions }
-        // Count with the same rule the folder will use (substring, case-sensitive).
-        .map { (word, _) -> FolderSuggestion(word, documents.count { it.type != DocType.Font && it.name.contains(word) }) }
+        .filter { (key, ids) -> ids.size >= minFiles && key !in taken && key !in dismissed }
+        .map { (key, _) ->
+            // Most common spelling, counted with the rule the folder will use (case-insensitive).
+            val word = spelling[key]!!.maxBy { it.value }.key
+            FolderSuggestion(word, documents.count { it.type != DocType.Font && it.name.contains(word, ignoreCase = true) })
+        }
         .sortedByDescending { it.matchCount }
         .take(limit)
         .toList()

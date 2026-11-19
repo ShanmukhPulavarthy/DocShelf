@@ -341,6 +341,9 @@ class HomeViewModel(
     }
 
     /** Live count for the create/edit form ("Matches 14 files"). */
+    fun similarKeywords(typed: String, already: List<String>) =
+        com.docshelf.app.domain.similarKeywords(documents.value.orEmpty(), typed, already)
+
     fun countMatches(keywordsText: String): Int {
         val keywords = parseKeywords(keywordsText)
         if (keywords.isEmpty()) return 0
@@ -371,6 +374,17 @@ class HomeViewModel(
 
     /** Any item in the actions sheet or a dialog button. */
     fun onMenuAction() = haptics.menuAction()
+
+    /** The listed document that already uses this name in the same folder, if any. */
+    fun findNameClash(document: Document, newBaseName: String): Document? {
+        val base = newBaseName.trim()
+        if (base.isEmpty()) return null
+        val newName = if (document.extension.isEmpty()) base else "$base.${document.extension}"
+        if (newName.equals(document.name, ignoreCase = true)) return null
+        return documents.value.orEmpty().firstOrNull {
+            it.id != document.id && it.folder == document.folder && it.name.equals(newName, ignoreCase = true)
+        }
+    }
 
     fun validateName(document: Document, newBaseName: String): String? =
         fileActions.validateName(document, newBaseName)

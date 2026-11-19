@@ -409,6 +409,7 @@ fun HomeScreen(
             editing = (form as? FolderForm.Edit)?.folder,
             addingDocuments = (form as? FolderForm.Create)?.addDocuments.orEmpty(),
             countMatches = viewModel::countMatches,
+            similar = viewModel::similarKeywords,
             onSave = { name, keywords ->
                 folderForm = null
                 when (form) {
@@ -456,6 +457,10 @@ fun HomeScreen(
         RenameDialog(
             document = document,
             validate = { viewModel.validateName(document, it) },
+            existing = { viewModel.findNameClash(document, it) },
+            onOpenExisting = onOpen,
+            // Goes to the trash with Undo; the dialog stays open and the error clears after the re-scan.
+            onDeleteExisting = { viewModel.delete(it) },
             onConfirm = {
                 renameFor = null
                 viewModel.rename(document, it)

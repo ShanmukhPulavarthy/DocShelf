@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.docshelf.app.R
 import com.docshelf.app.domain.Document
 import com.docshelf.app.ui.theme.docColors
@@ -75,32 +77,51 @@ enum class DocumentAction(val label: String, @DrawableRes val icon: Int) {
     Delete("Delete", R.drawable.ic_delete),
 }
 
-/** Rename: edits the name only; the extension stays so the file keeps opening correctly. */
+/**
+ * Rename: edits the name only; the extension stays so the file keeps opening correctly.
+ * Full width and multi-line, so long names are completely visible. If the new name is taken,
+ * the dialog stays open, says so as you type, and offers to open or delete the other file.
+ */
 @Composable
 fun RenameDialog(
     document: Document,
     validate: (String) -> String?,
+    /** The other document already using this name (for Open / Delete), if DocShelf lists it. */
+    existing: (String) -> Document?,
+    onOpenExisting: (Document) -> Unit,
+    onDeleteExisting: (Document) -> Unit,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var value by remember {
         mutableStateOf(TextFieldValue(document.baseName, selection = TextRange(0, document.baseName.length)))
     }
-    val error = validate(value.text).takeIf { value.text != document.baseName }
-    val canSave = error == null && value.text.trim() != document.baseName
+    val changed = value.text.trim() != document.baseName
+    val error = if (changed) validate(value.text) else null
+    val clash = if (changed) existing(value.text) else null
+    val canSave = error == null && changed
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
         title = { Text("Rename") },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Now: ${document.name}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 OutlinedTextField(
                     value = value,
-                    onValueChange = { value = it },
-                    singleLine = true,
+                    // One line in the file name, but wrapped on screen so nothing is hidden.
+                    onValueChange = { value = it.copy(text = it.text.replace("\n", "")) },
+                    minLines = 1,
+                    maxLines = 5,
                     isError = error != null,
                     suffix = if (document.extension.isNotEmpty()) ({ Text(".${document.extension}") }) else null,
                     supportingText = {
@@ -111,6 +132,25 @@ fun RenameDialog(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
+                if (clash != null) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(
+                                "Another file is already called “${clash.name}”.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { onOpenExisting(clash) }, shapes = ButtonDefaults.shapes()) {
+                                    Text("Open it")
+                                }
+                                TextButton(onClick = { onDeleteExisting(clash) }, shapes = ButtonDefaults.shapes()) {
+                                    Text("Delete it", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {

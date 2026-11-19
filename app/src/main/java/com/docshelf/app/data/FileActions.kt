@@ -50,8 +50,17 @@ class FileActions(context: Context) {
             trimmed.any { it in INVALID_CHARS } -> "Names can't contain / \\ : * ? \" < > |"
             trimmed.startsWith(".") -> "Names can't start with a dot"
             trimmed.length > 200 -> "That name is too long"
+            nameTaken(document, trimmed) -> "That name already exists in this folder"
             else -> null
         }
+    }
+
+    /** True when another file in the same folder already has this name (case-insensitive, like the storage). */
+    private fun nameTaken(document: Document, base: String): Boolean {
+        val dir = document.path?.let(::File)?.parentFile ?: return false
+        val newName = if (document.extension.isEmpty()) base else "$base.${document.extension}"
+        if (newName.equals(document.name, ignoreCase = true)) return false
+        return File(dir, newName).exists()
     }
 
     suspend fun rename(document: Document, newBaseName: String): FileActionResult = withContext(Dispatchers.IO) {

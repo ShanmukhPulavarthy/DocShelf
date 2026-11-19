@@ -99,7 +99,9 @@ import com.docshelf.app.data.PageInfo
 import com.docshelf.app.domain.Document
 import com.docshelf.app.domain.Folder
 import com.docshelf.app.domain.FolderSuggestion
+import com.docshelf.app.domain.mergedKeywords
 import com.docshelf.app.domain.parseKeywords
+import androidx.compose.material3.SuggestionChip
 import com.docshelf.app.ui.components.EmptyState
 import kotlinx.coroutines.launch
 
@@ -599,11 +601,14 @@ fun FolderDetail(
 // Create / edit folder (the "+" button opens this directly)
 // ---------------------------------------------------------------------------------------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FolderEditorSheet(
     editing: Folder?,
     addingDocuments: List<Document>,
     countMatches: (String) -> Int,
+    /** Words from file names similar to what is being typed (typed text, keywords already in). */
+    similar: (String, List<String>) -> List<FolderSuggestion>,
     onSave: (name: String, keywords: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -616,6 +621,17 @@ fun FolderEditorSheet(
     val parsed = parseKeywords(keywords)
     val matches = remember(keywords) { countMatches(keywords) }
     val canSave = name.isNotBlank() || parsed.isNotEmpty()
+    // The keyword being typed right now = text after the last comma.
+    val typing = keywords.substringAfterLast(',').trim()
+    val done = parseKeywords(keywords.substringBeforeLast(',', ""))
+    val suggestions = remember(keywords) { similar(typing, done) }
+    val merged = remember(keywords) { mergedKeywords(keywords) }
+
+    fun pick(word: String) {
+        val before = keywords.substringBeforeLast(',', "").trim()
+        keywords = (if (before.isEmpty()) word else "$before, $word") + ", "
+        if (!nameTouched) name = parseKeywords(keywords).firstOrNull().orEmpty()
+    }
 
     fun save() {
         if (!canSave) return
@@ -644,7 +660,7 @@ fun FolderEditorSheet(
                     Text(
                         when {
                             parsed.isEmpty() -> "Leave empty for a normal folder you fill by hand."
-                            else -> "Smart folder · $matches ${if (matches == 1) "file matches" else "files match"} now (upper/lower case must match). New ones join automatically."
+                            else -> "Smart folder · $matches ${if (matches == 1) "file matches" else "files match"} now (upper/lower case doesn't matter). New ones join automatically."
                         },
                     )
                 },
@@ -652,6 +668,26 @@ fun FolderEditorSheet(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (merged.isNotEmpty()) {
+                Text(
+                    merged.joinToString("  ·  ") { (word, kept) -> "“$word” merged with “$kept”" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+            if (suggestions.isNotEmpty()) {
+                // Tap to add: similar words already used in your file names.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    suggestions.forEach { sug ->
+                        SuggestionChip(
+                            onClick = { pick(sug.keyword) },
+                            label = { Text("${sug.keyword} · ${sug.matchCount}") },
+                            icon = { Icon(painterResource(R.drawable.ic_add), null, Modifier.size(16.dp)) },
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                    }
+                }
+            }
             OutlinedTextField(
                 value = name,
                 onValueChange = {
