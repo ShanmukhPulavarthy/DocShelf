@@ -65,6 +65,10 @@ import com.docshelf.app.domain.SwipeAction
 import com.docshelf.app.domain.DocumentSwipeActions
 import androidx.compose.material3.Slider
 import com.docshelf.app.data.AppIcon
+import com.docshelf.app.domain.Changelog
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilledTonalButton
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.DocType
 import com.docshelf.app.ui.theme.iconRes
@@ -90,10 +94,12 @@ import androidx.compose.ui.unit.DpOffset
 import com.docshelf.app.haptics.HapticsSource
 import com.docshelf.app.ui.components.MorphShape
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenTrash: () -> Unit,
+    onOpenWhatsNew: (String) -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -201,6 +207,28 @@ fun SettingsScreen(
                             onOpenTrash()
                         },
                     )
+                }
+            }
+            item { SectionHeader("What's new") }
+            item {
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Changelog.forEachIndexed { i, release ->
+                            val onClick = {
+                                viewModel.onMenuOpen()
+                                onOpenWhatsNew(release.version)
+                            }
+                            if (i == 0) {
+                                Button(onClick = onClick, shapes = ButtonDefaults.shapes()) { Text("What's new · ${release.version}") }
+                            } else {
+                                FilledTonalButton(onClick = onClick, shapes = ButtonDefaults.shapes()) { Text("What's new · ${release.version}") }
+                            }
+                        }
+                    }
                 }
             }
             item { SectionHeader("About") }
