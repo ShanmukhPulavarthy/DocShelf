@@ -100,6 +100,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenWhatsNew: (String) -> Unit,
+    onOpenCleaner: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -205,6 +206,20 @@ fun SettingsScreen(
                         modifier = Modifier.clickable {
                             viewModel.onMenuOpen()
                             onOpenTrash()
+                        },
+                    )
+                }
+            }
+            item {
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    ListItem(
+                        headlineContent = { Text("Document cleaner", style = MaterialTheme.typography.titleMedium) },
+                        supportingContent = { Text("Find duplicate and copied files") },
+                        leadingContent = { Icon(painterResource(R.drawable.ic_cleaner), contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.clickable {
+                            viewModel.onMenuOpen()
+                            onOpenCleaner()
                         },
                     )
                 }

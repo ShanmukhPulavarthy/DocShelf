@@ -13,6 +13,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.docshelf.app.ui.home.HomeScreen
+import com.docshelf.app.ui.cleaner.CleanerScreen
 import com.docshelf.app.ui.settings.SettingsScreen
 import com.docshelf.app.ui.settings.WhatsNewScreen
 import com.docshelf.app.ui.trash.TrashScreen
@@ -22,6 +23,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val TRASH = "trash"
     const val WHATS_NEW = "whatsnew"
+    const val CLEANER = "cleaner"
 }
 
 /** Home ↔ Settings. Transitions also drive the predictive back gesture (Android 14+). */
@@ -45,8 +47,12 @@ fun AppNavHost() {
             SettingsScreen(
                 onBack = { nav.popBackStack() },
                 onOpenTrash = { nav.navigate(Routes.TRASH) { launchSingleTop = true } },
+                onOpenCleaner = { nav.navigate(Routes.CLEANER) { launchSingleTop = true } },
                 onOpenWhatsNew = { version -> nav.navigate("${Routes.WHATS_NEW}/$version") { launchSingleTop = true } },
             )
+        }
+        composable(Routes.CLEANER) {
+            CleanerScreen(onBack = { nav.popBackStack() })
         }
         composable("${Routes.WHATS_NEW}/{version}") { entry ->
             WhatsNewScreen(version = entry.arguments?.getString("version").orEmpty(), onBack = { nav.popBackStack() })
