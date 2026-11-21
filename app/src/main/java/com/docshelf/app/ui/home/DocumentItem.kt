@@ -80,6 +80,8 @@ import com.docshelf.app.domain.DocType
 import com.docshelf.app.data.ApkInfo
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import android.os.SystemClock
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -134,6 +136,7 @@ fun DocumentItem(
     var fromLeftEdge by remember { mutableStateOf(true) }
     var fromRightEdge by remember { mutableStateOf(true) }
     val fraction = c.swipe.edgeFraction
+    var lastTouch by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
     val onSwipe by rememberUpdatedState(c.onSwipe)
     val onThreshold by rememberUpdatedState(c.onSwipeThreshold)
@@ -152,6 +155,7 @@ fun DocumentItem(
             .pointerInput(fraction) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    lastTouch = SystemClock.uptimeMillis()
                     fromLeftEdge = fraction == null || down.position.x <= width * fraction
                     fromRightEdge = fraction == null || down.position.x >= width * (1f - fraction)
                 }
@@ -159,9 +163,14 @@ fun DocumentItem(
         enableDismissFromStartToEnd = right != SwipeAction.None && fromLeftEdge,
         enableDismissFromEndToStart = left != SwipeAction.None && fromRightEdge,
         onDismiss = { value ->
-            val action = if (value == SwipeToDismissBoxValue.StartToEnd) right else left
-            onSwipe(document, action)
             scope.launch { state.reset() } // the card slides back; Delete removes it from the list anyway
+            // Only a real finger swipe counts. The list remembers each row's swipe state by file,
+            // so when Undo brings a swiped-away file back, its old "dismissed" state is restored —
+            // without this check that restored state deleted the file a second time.
+            if (SystemClock.uptimeMillis() - lastTouch < SWIPE_TOUCH_WINDOW_MS) {
+                val action = if (value == SwipeToDismissBoxValue.StartToEnd) right else left
+                onSwipe(document, action)
+            }
         },
         backgroundContent = {
             val direction = state.dismissDirection
@@ -437,6 +446,9 @@ private fun MenuRow(@DrawableRes icon: Int, label: String, danger: Boolean = fal
         Text(label, style = MaterialTheme.typography.bodyLarge, color = tint)
     }
 }
+
+/** A swipe must finish within this long after the finger touched the card. */
+private const val SWIPE_TOUCH_WINDOW_MS = 4_000L
 
 internal val StarAmber = Color(0xFFE8A000)
 

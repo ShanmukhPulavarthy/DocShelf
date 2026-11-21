@@ -15,8 +15,9 @@
         android:maxSdkVersion="29" />
     <!-- Android 11+: "All files access", needed to list PDFs/Office files made by other apps.
          DocShelf is sideloaded, not published on Google Play. -->
-    <!-- Opening an APK hands it to the system installer (Android asks the user to allow it once). -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- No REQUEST_INSTALL_PACKAGES on purpose: it made Play Protect flag DocShelf. APKs are handed
+         to an app the user picks (e.g. the file manager), which installs them with the normal
+         system warnings. -->
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />

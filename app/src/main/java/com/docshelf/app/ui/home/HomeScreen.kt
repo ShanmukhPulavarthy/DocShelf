@@ -323,7 +323,10 @@ fun HomeScreen(
                             },
                             onQueryChange = viewModel::onQueryChange,
                             onClear = viewModel::clearQuery,
-                            onOpenSettings = onOpenSettings,
+                            onOpenSettings = {
+                                viewModel.onMenuAction()
+                                onOpenSettings()
+                            },
                             modifier = Modifier.onFocusChanged { searchFocused = it.hasFocus },
                         )
                     }
@@ -346,7 +349,10 @@ fun HomeScreen(
                         }
                         if (!state.isLoading) ResultCount(state)
                     } else {
-                        TitleRow(onOpenSettings)
+                        TitleRow {
+                            viewModel.onMenuAction()
+                            onOpenSettings()
+                        }
                     }
                 }
             },

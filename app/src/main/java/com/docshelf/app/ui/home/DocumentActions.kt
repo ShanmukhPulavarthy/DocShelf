@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.docshelf.app.R
+import com.docshelf.app.domain.DocType
 import com.docshelf.app.domain.Document
 import com.docshelf.app.ui.theme.docColors
 import com.docshelf.app.ui.theme.iconRes
@@ -256,12 +257,17 @@ private fun Context.launch(intent: Intent): OpenResult = try {
     OpenResult.Failed
 }
 
-/** Opens [document] in the system's default viewer app. */
-fun Context.openDocument(document: Document): OpenResult = launch(viewIntent(document))
+/**
+ * Opens [document] in the system's default viewer app. APKs go to the "Install with" list
+ * instead: DocShelf has no install permission, so the user's file manager (or another
+ * installer app) installs them, with Android's usual warnings for apps from outside the Play Store.
+ */
+fun Context.openDocument(document: Document): OpenResult =
+    if (document.type == DocType.Apk) openDocumentWith(document) else launch(viewIntent(document))
 
 /** Always shows the system "Open with" list, even when a default app is set. */
 fun Context.openDocumentWith(document: Document): OpenResult =
-    launch(Intent.createChooser(viewIntent(document), "Open with"))
+    launch(Intent.createChooser(viewIntent(document), if (document.type == DocType.Apk) "Install with" else "Open with"))
 
 /** Shares several files in one go (system list of every app that accepts them). */
 fun Context.shareDocuments(documents: List<Document>): OpenResult {
