@@ -23,6 +23,10 @@ import com.docshelf.app.domain.FolderSuggestion
 import com.docshelf.app.domain.OpenStats
 import com.docshelf.app.domain.parseKeywords
 import com.docshelf.app.domain.suggestFolders
+import com.docshelf.app.domain.folderContents
+import com.docshelf.app.domain.nameWords
+import android.os.SystemClock
+import android.util.Log
 import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
 import com.docshelf.app.domain.ShakeAction
@@ -176,18 +180,45 @@ class HomeViewModel(
         .map { it.trim() }
         .distinctUntilChanged()
 
+    /**
+     * The expensive part — sorting, folder contents, suggestions — recomputed only when the files,
+     * the sort or the folders change. Tab switches, selection and search reuse it, so they stay
+     * instant. (In 2.5 all of this ran on every tap, which made everything feel slow.)
+     */
+    private class Library(
+        val loaded: Boolean,
+        val all: List<Document>,
+        val byId: Map<Long, Document>,
+        val folders: List<FolderEntry>,
+        val suggestions: List<FolderSuggestion>,
+    )
+
+    private val library = combine(documents, sort, shelf.data) { docs, sortOption, shelfData ->
+        val started = SystemClock.elapsedRealtime()
+        val all = docs.orEmpty().sortedWith(sortOption.comparator())
+        val words = all.associate { it.id to nameWords(it.name) }
+        val contents = folderContents(shelfData.folders, all, words)
+        Library(
+            loaded = docs != null,
+            all = all,
+            byId = all.associateBy { it.id },
+            folders = shelfData.folders.mapIndexed { i, f -> FolderEntry(f, contents[i]) },
+            suggestions = if (docs != null) suggestFolders(all, shelfData) else emptyList(),
+        ).also { Log.d("DocShelfPerf", "library: ${all.size} files in ${SystemClock.elapsedRealtime() - started} ms") }
+    }.flowOn(Dispatchers.Default)
+
     val uiState: StateFlow<HomeUiState> =
         combine(
-            combine(documents, refreshing, selectedTab, ::Triple),
+            combine(library, refreshing, selectedTab, ::Triple),
             combine(debouncedQuery, sort, tabOrder, ::Triple),
             scrollToTop,
             combine(shelf.data, selection, swipes, ::Triple),
             openFolderId,
-        ) { (docs, isRefreshing, tab), (q, sortOption, order), scrollRequest, (shelfData, selected, swipe), folderId ->
-            val all = docs.orEmpty().sortedWith(sortOption.comparator())
+        ) { (lib, isRefreshing, tab), (q, sortOption, order), scrollRequest, (shelfData, selected, swipe), folderId ->
+            val all = lib.all
             val sorted = if (q.isEmpty()) all else all.filter { it.name.contains(q, ignoreCase = true) }
-            val byId = all.associateBy { it.id }
-            val folders = shelfData.folders.map { f -> FolderEntry(f, all.filter(f::contains)) }
+            val byId = lib.byId
+            val folders = lib.folders
             HomeUiState(
                 starred = sorted.filter { it.id in shelfData.starred },
                 starredIds = shelfData.starred,
@@ -204,11 +235,11 @@ class HomeViewModel(
                             e.folder.keywords.any { it.contains(q, ignoreCase = true) }
                     }
                 },
-                suggestions = if (q.isEmpty() && docs != null) suggestFolders(all, shelfData) else emptyList(),
+                suggestions = if (q.isEmpty()) lib.suggestions else emptyList(),
                 openFolder = folders.firstOrNull { it.folder.id == folderId },
                 selectedIds = selected.filterTo(HashSet()) { it in byId },
                 swipe = swipe.first,
-                isLoading = docs == null,
+                isLoading = !lib.loaded,
                 isRefreshing = isRefreshing,
                 selectedTab = tab,
                 activeQuery = q,

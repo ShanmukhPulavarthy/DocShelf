@@ -523,37 +523,36 @@ fun SelectionBar(
         color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel selection")
             }
-            Text(
-                "$count selected",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
-            )
-            IconButton(onClick = onSelectAll, shapes = IconButtonDefaults.shapes()) {
+            // Number on top, "selected" under it: always fits next to the buttons.
+            Column(Modifier.weight(1f).padding(start = 2.dp)) {
+                Text("$count", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1)
+                Text("selected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1)
+            }
+            IconButton(onClick = onSelectAll, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_select_all), contentDescription = "Select all")
             }
-            IconButton(onClick = onStar, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = onStar, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(
                     painterResource(if (allStarred) R.drawable.ic_star else R.drawable.ic_star_border),
                     contentDescription = if (allStarred) "Unstar" else "Star",
                     tint = if (allStarred) StarAmber else MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
-            IconButton(onClick = onAddToFolder, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = onAddToFolder, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_create_new_folder), contentDescription = "Add to folder")
             }
             if (onRename != null) {
-                IconButton(onClick = onRename, shapes = IconButtonDefaults.shapes()) {
+                IconButton(onClick = onRename, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                     Icon(painterResource(R.drawable.ic_edit), contentDescription = "Rename")
                 }
             }
-            IconButton(onClick = onShare, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = onShare, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_share), contentDescription = "Share")
             }
-            IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete")
             }
         }

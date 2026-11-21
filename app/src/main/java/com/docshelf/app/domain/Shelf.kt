@@ -118,20 +118,18 @@ fun suggestFolders(
     }
     return perWord.asSequence()
         .filter { (key, ids) -> ids.size >= minFiles && key !in taken && key !in dismissed }
-        .map { (key, _) ->
-            // Most common spelling, counted with the rule the folder will use (case-insensitive).
-            val word = spelling[key]!!.maxBy { it.value }.key
-            FolderSuggestion(word, documents.count { it.type != DocType.Font && nameHasKeyword(it.name, word) })
-        }
-        .sortedByDescending { it.matchCount }
+        // The word sets above already use the folder rule (whole words, case/plural-insensitive),
+        // so their size is the match count — no second pass over every file.
+        .sortedByDescending { it.value.size }
         .take(limit)
+        .map { (key, ids) -> FolderSuggestion(spelling[key]!!.maxBy { it.value }.key, ids.size) }
         .toList()
 }
 
 private val WORD_SPLIT = Regex("""[^\p{L}\p{N}]+""")
 
 /** Words of a file name without its extension: "AP_QB unit-2.pdf" → [ap, qb, unit, 2] (as keys). */
-private fun nameWords(name: String): List<String> {
+fun nameWords(name: String): List<String> {
     val base = if ('.' in name) name.substringBeforeLast('.') else name
     return WORD_SPLIT.split(base).filter { it.isNotEmpty() }.map(::keywordKey)
 }
@@ -141,13 +139,27 @@ private fun nameWords(name: String): List<String> {
  * "notes_ap.pdf", but not "applied.pdf" or "app.apk" (the extension is ignored). A keyword with
  * several words ("Unit 2") must appear as that sequence. Case and plural "s" don't matter.
  */
-fun nameHasKeyword(name: String, keyword: String): Boolean {
-    val wanted = WORD_SPLIT.split(keyword.trim()).filter { it.isNotEmpty() }.map(::keywordKey)
-    if (wanted.isEmpty()) return false
-    val words = nameWords(name)
-    if (wanted.size > words.size) return false
+fun nameHasKeyword(name: String, keyword: String): Boolean = wordsHaveKeyword(nameWords(name), keywordWords(keyword))
+
+/** A keyword as word keys: "Unit 2" → [unit, 2]. */
+fun keywordWords(keyword: String): List<String> =
+    WORD_SPLIT.split(keyword.trim()).filter { it.isNotEmpty() }.map(::keywordKey)
+
+/** Fast form of [nameHasKeyword] when the name's words are already split (see [nameWords]). */
+fun wordsHaveKeyword(words: List<String>, wanted: List<String>): Boolean {
+    if (wanted.isEmpty() || wanted.size > words.size) return false
+    if (wanted.size == 1) return wanted[0] in words
     return (0..words.size - wanted.size).any { start -> wanted.indices.all { words[start + it] == wanted[it] } }
 }
+
+/** Folder contents in one pass, with each file name split into words only once. */
+fun folderContents(folders: List<Folder>, documents: List<Document>, words: Map<Long, List<String>>): List<List<Document>> =
+    folders.map { f ->
+        val wanted = f.keywords.map(::keywordWords).filter { it.isNotEmpty() }
+        documents.filter { d ->
+            d.id in f.docIds || (wanted.isNotEmpty() && words[d.id].let { w -> w != null && wanted.any { wordsHaveKeyword(w, it) } })
+        }
+    }
 
 private val STOP_WORDS = setOf(
     "the", "and", "for", "of", "to", "in", "on", "a", "an", "is", "by", "with", "at", "from", "or",

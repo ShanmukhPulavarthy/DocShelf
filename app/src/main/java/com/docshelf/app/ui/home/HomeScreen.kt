@@ -7,6 +7,8 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -322,21 +324,27 @@ fun HomeScreen(
             modifier = Modifier.nestedScroll(fabScroll),
             snackbarHost = { if (state.openFolder == null) SnackbarHost(snackbarHost) },
             // Selection bar at the bottom, so selecting never pushes the list down.
-            bottomBar = {
-                AnimatedVisibility(
-                    visible = access.isGranted && state.isSelecting && state.openFolder == null,
-                    enter = slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeIn(),
-                    exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(),
-                ) { selectionBar() }
-            },
             floatingActionButton = {
+                // The "+" stays in place and only fades/shrinks while selecting (the selection bar
+                // floats over the bottom instead of pushing it), so it never jumps around.
+                val fabScale by animateFloatAsState(
+                    if (state.isSelecting) 0f else 1f,
+                    MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "fabScale",
+                )
                 AnimatedVisibility(
-                    visible = showMain && !state.isSelecting,
+                    visible = showMain,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = fabScale
+                        scaleY = fabScale
+                        alpha = fabScale
+                    },
                     enter = scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
                     exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
                 ) {
                     ExtendedFloatingActionButton(
                         onClick = {
+                            if (state.isSelecting) return@ExtendedFloatingActionButton
                             focusManager.clearFocus()
                             viewModel.onFabClick()
                             folderForm = FolderForm.Create()
@@ -410,6 +418,14 @@ fun HomeScreen(
             }
         }
 
+        // Selection bar floats over the bottom of the list (not a Scaffold bar, so nothing moves).
+        AnimatedVisibility(
+            visible = access.isGranted && state.isSelecting && state.openFolder == null,
+            enter = slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeIn(),
+            exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) { selectionBar() }
+
         // One folder, full screen, sliding in over the tabs.
         val openFolder = state.openFolder
         BackHandler(enabled = openFolder != null) { viewModel.closeFolder() }
@@ -441,6 +457,7 @@ fun HomeScreen(
                         onEdit = { folderForm = FolderForm.Edit(entry.folder) },
                         onDelete = { deleteFolderFor = entry.folder },
                         selectionBar = if (state.isSelecting) selectionBar else null,
+                        onTabTap = viewModel::onSwipeThreshold,
                     )
                     SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                 }

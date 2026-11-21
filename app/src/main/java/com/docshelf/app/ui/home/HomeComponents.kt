@@ -168,6 +168,8 @@ fun DocTabRow(
     onDragSwap: () -> Unit,
     onDrop: (List<DocTab>) -> Unit,
     modifier: Modifier = Modifier,
+    /** False in the cleaner and inside folders: same look, but tabs can't be dragged. */
+    reorderable: Boolean = true,
 ) {
     // Local copy while dragging; the saved order comes back through [order].
     var working by remember { mutableStateOf(order) }
@@ -293,7 +295,8 @@ fun DocTabRow(
                             clip = lift > 0f
                         }
                         .background(liftColor.copy(alpha = lift))
-                        .pointerInput(tab) {
+                        .pointerInput(tab, reorderable) {
+                            if (!reorderable) return@pointerInput
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { start ->
                                     touchX = start.x

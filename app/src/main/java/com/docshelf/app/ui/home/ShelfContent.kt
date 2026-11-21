@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.docshelf.app.R
 import com.docshelf.app.data.PageInfo
+import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.Document
 import com.docshelf.app.domain.Folder
 import com.docshelf.app.domain.FolderSuggestion
@@ -530,15 +531,26 @@ fun FolderDetail(
     /** Shown under the folder's search field while selecting files. */
     selectionBar: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    /** Haptic tick for the type tabs. */
+    onTabTap: () -> Unit = {},
 ) {
     val folder = entry.folder
     var menu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     // Search inside this folder only.
     var query by remember(folder.id) { mutableStateOf("") }
-    val shown = remember(entry.documents, query) {
+    // Type tabs inside the folder (only types it contains, plus All Docs), like the home screen.
+    // Just a filter over the folder's files, so it costs nothing extra.
+    val typeTabs = remember(entry.documents) {
+        DocTab.entries.filter { t -> t.kind == DocTab.Kind.Type && entry.documents.any { it.type == t.type } } + DocTab.All
+    }
+    var typeTabName by remember(folder.id) { mutableStateOf(DocTab.All.name) }
+    val typeTab = typeTabs.firstOrNull { it.name == typeTabName } ?: DocTab.All
+    val shown = remember(entry.documents, query, typeTab) {
         val q = query.trim()
-        if (q.isEmpty()) entry.documents else entry.documents.filter { it.name.contains(q, ignoreCase = true) }
+        entry.documents
+            .filter { typeTab == DocTab.All || it.type == typeTab.type }
+            .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
     }
     val focusManager = LocalFocusManager.current
     BackHandler(enabled = query.isNotEmpty()) {
@@ -617,6 +629,21 @@ fun FolderDetail(
                     Spacer(Modifier.height(6.dp))
                     KeywordChips(folder.keywords)
                 }
+            }
+            if (typeTabs.size > 2) {
+                DocTabRow(
+                    order = typeTabs,
+                    selected = typeTab,
+                    countFor = { t -> if (t == DocTab.All) entry.documents.size else entry.documents.count { it.type == t.type } },
+                    onSelect = { t ->
+                        onTabTap()
+                        typeTabName = t.name
+                    },
+                    onDragStart = {},
+                    onDragSwap = {},
+                    onDrop = {},
+                    reorderable = false,
+                )
             }
             LazyColumn(
                 state = listState,

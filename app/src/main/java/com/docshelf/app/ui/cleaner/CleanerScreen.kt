@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import com.docshelf.app.haptics.HapticsManager
 import com.docshelf.app.ui.components.EmptyState
 import com.docshelf.app.ui.home.openDocument
+import com.docshelf.app.ui.home.DocTabRow
 import com.docshelf.app.ui.theme.docColors
 import com.docshelf.app.ui.theme.iconRes
 import android.content.IntentSender
@@ -311,25 +312,20 @@ fun CleanerScreen(
                 val extras = shown.filter { it.kind == DuplicateGroup.Kind.Exact }.flatMap { g -> g.documents.drop(1).map { it.id } }
                 val allTicked = extras.isNotEmpty() && marked.containsAll(extras)
                 Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-                    PrimaryScrollableTabRow(
-                        selectedTabIndex = tabs.indexOf(tab),
-                        edgePadding = 8.dp,
-                        containerColor = Color.Transparent,
-                        divider = {},
-                    ) {
-                        tabs.forEach { t ->
-                            val count = if (t == DocTab.All) s.groups.size else s.groups.count { it.documents.first().type == t.type }
-                            Tab(
-                                selected = t == tab,
-                                onClick = {
-                                    viewModel.onTap()
-                                    tabName = t.name
-                                },
-                                text = { Text("${t.title} · $count") },
-                                icon = { Icon(painterResource(t.iconRes()), null, Modifier.size(20.dp)) },
-                            )
-                        }
-                    }
+                    // The same tab bar as the home screen (colours, icons, count badges).
+                    DocTabRow(
+                        order = tabs,
+                        selected = tab,
+                        countFor = { t -> if (t == DocTab.All) s.groups.size else s.groups.count { it.documents.first().type == t.type } },
+                        onSelect = { t ->
+                            viewModel.onTap()
+                            tabName = t.name
+                        },
+                        onDragStart = {},
+                        onDragSwap = {},
+                        onDrop = {},
+                        reorderable = false,
+                    )
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
