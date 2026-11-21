@@ -84,6 +84,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.height
 import com.docshelf.app.R
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.Document
@@ -249,26 +253,41 @@ fun DocTabRow(
     val selectedIndex = working.indexOf(selected).coerceAtLeast(0)
     val selectedAccent = tabColors(selected).accent
     val motion = MaterialTheme.motionScheme
-    PrimaryScrollableTabRow(
-        selectedTabIndex = selectedIndex,
-        modifier = modifier.onGloballyPositioned {
-            rowLeft = it.positionInWindow().x
-            rowWidth = it.size.width.toFloat()
-        },
-        scrollState = scrollState,
-        containerColor = Color.Transparent,
-        edgePadding = 8.dp,
-        indicator = {
-            TabRowDefaults.PrimaryIndicator(
-                modifier = Modifier.tabIndicatorOffset(selectedIndex, matchContentSize = true),
-                width = Dp.Unspecified,
-                height = 4.dp,
-                color = selectedAccent,
-                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
-            )
-        },
-        divider = {},
+    // Tab positions inside the scrolling row (for the indicator and "scroll into view").
+    val tabLeft = remember { mutableStateMapOf<DocTab, Int>() }
+    val pad = with(density) { 24.dp.toPx() }
+    var firstPlacement by remember { mutableStateOf(true) }
+    // Only scroll when the chosen tab is partly off-screen, and only briefly. (The Material tab row
+    // always slid the chosen tab to the centre; taps during that ~0.5 s slide were swallowed.)
+    LaunchedEffect(selected, tabLeft[selected], rowWidth) {
+        if (dragging != null) return@LaunchedEffect
+        val x = tabLeft[selected] ?: return@LaunchedEffect
+        val w = widths[selected] ?: return@LaunchedEffect
+        if (rowWidth <= 0f) return@LaunchedEffect
+        val start = scrollState.value
+        val target = when {
+            x - pad < start -> (x - pad).toInt().coerceAtLeast(0)
+            x + w + pad > start + rowWidth -> (x + w + pad - rowWidth).toInt()
+            else -> null
+        }
+        if (target != null) {
+            if (firstPlacement) scrollState.scrollTo(target) else scrollState.animateScrollTo(target, tween(180))
+        }
+        firstPlacement = false
+    }
+    val indicatorX by animateFloatAsState((tabLeft[selected] ?: 0).toFloat(), motion.fastSpatialSpec(), label = "indicatorX")
+    val indicatorW by animateFloatAsState((widths[selected] ?: 0).toFloat(), motion.fastSpatialSpec(), label = "indicatorW")
+    val inset = with(density) { 14.dp.toPx() }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned {
+                rowLeft = it.positionInWindow().x
+                rowWidth = it.size.width.toFloat()
+            }
+            .horizontalScroll(scrollState),
     ) {
+    Row(Modifier.padding(horizontal = 8.dp)) {
         working.forEach { tab ->
             key(tab) {
                 val colors = tabColors(tab)
@@ -284,7 +303,10 @@ fun DocTabRow(
                     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .onSizeChanged { widths[tab] = it.width }
-                        .onGloballyPositioned { tabX[tab] = it.positionInWindow().x }
+                        .onGloballyPositioned {
+                            tabX[tab] = it.positionInWindow().x
+                            if (tab != dragging) tabLeft[tab] = it.positionInParent().x.toInt()
+                        }
                         .zIndex(if (isDragged) 1f else 0f)
                         .graphicsLayer {
                             translationX = if (isDragged) dragOffset else 0f
@@ -346,6 +368,16 @@ fun DocTabRow(
                 }
             }
         }
+    }
+    // Selected-tab indicator, sliding between tabs.
+    Box(
+        Modifier
+            .align(Alignment.BottomStart)
+            .graphicsLayer { translationX = indicatorX + inset }
+            .width(with(density) { (indicatorW - 2 * inset).coerceAtLeast(0f).toDp() })
+            .height(4.dp)
+            .background(selectedAccent, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)),
+    )
     }
 }
 

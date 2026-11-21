@@ -385,8 +385,9 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
 
         // Compact press-and-hold menu, opened at the finger.
         val offset = with(density) { DpOffset(touch.x.toDp(), (touch.y - cardHeight).toDp()) }
-        DropdownMenu(
-            expanded = c.menuFor == key,
+        // Only built while open: a closed menu on every card made each new tab's first frame heavier.
+        if (c.menuFor == key) DropdownMenu(
+            expanded = true,
             onDismissRequest = c.onMenuDismiss,
             offset = offset,
             shape = RoundedCornerShape(20.dp),

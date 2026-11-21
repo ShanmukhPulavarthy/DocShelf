@@ -673,9 +673,10 @@ private fun TabContent(
             transitionSpec = {
                 val order = state.tabOrder
                 val direction = if (order.indexOf(targetState) > order.indexOf(initialState)) 1 else -1
-                (slideInHorizontally(motion.defaultSpatialSpec()) { direction * it / 4 } + fadeIn(motion.defaultEffectsSpec()))
+                // Short and light: the new tab is usable right away.
+                (slideInHorizontally(motion.fastSpatialSpec()) { direction * it / 6 } + fadeIn(motion.fastEffectsSpec()))
                     .togetherWith(
-                        slideOutHorizontally(motion.defaultSpatialSpec()) { -direction * it / 4 } + fadeOut(motion.fastEffectsSpec()),
+                        slideOutHorizontally(motion.fastSpatialSpec()) { -direction * it / 6 } + fadeOut(motion.fastEffectsSpec()),
                     )
             },
             label = "tabContent",
