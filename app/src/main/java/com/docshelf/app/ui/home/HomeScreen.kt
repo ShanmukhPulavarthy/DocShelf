@@ -73,7 +73,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.docshelf.app.R
@@ -282,9 +281,11 @@ fun HomeScreen(
     }
 
     // Re-scan every time the screen resumes, and as soon as access is granted.
-    LifecycleResumeEffect(access.status) {
-        if (access.isGranted) viewModel.refresh()
-        onPauseOrDispose { }
+    // Re-scan when the app comes to the front (or access was just granted) — but not when coming
+    // back from a Settings page: that re-scan made the way back feel slow.
+    val app = context.applicationContext as com.docshelf.app.DocShelfApp
+    LaunchedEffect(access.isGranted) {
+        if (access.isGranted) app.foregroundCount.collect { viewModel.onAppForeground(it) }
     }
 
     val showMain = access.isGranted && !state.isLoading

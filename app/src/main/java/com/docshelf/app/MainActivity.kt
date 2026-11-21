@@ -45,6 +45,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Home re-scans the files only when the app itself comes back, not after Settings.
+        (application as DocShelfApp).foregroundCount.value++
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         applyAppNightMode(app.settings.value.themeMode)

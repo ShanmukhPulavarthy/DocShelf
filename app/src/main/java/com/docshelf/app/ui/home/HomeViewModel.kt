@@ -229,6 +229,15 @@ class HomeViewModel(
                 HomeUiState(sort = settings.value.sort, tabOrder = settings.value.tabOrder),
             )
 
+    private var lastForeground = -1
+
+    /** Called with the app's foreground counter; each value triggers at most one scan. */
+    fun onAppForeground(count: Int) {
+        if (count == lastForeground && documents.value != null) return
+        lastForeground = count
+        refresh()
+    }
+
     /** Re-scans storage. [fromPull] shows the pull-to-refresh indicator. */
     fun refresh(fromPull: Boolean = false) {
         if (fromPull) refreshing.value = true

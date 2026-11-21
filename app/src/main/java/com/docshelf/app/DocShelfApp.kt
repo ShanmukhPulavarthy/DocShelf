@@ -12,6 +12,7 @@ import com.docshelf.app.haptics.HapticsManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.launchIn
@@ -35,6 +36,9 @@ class DocShelfApp : Application() {
         private set
     lateinit var shelf: ShelfStore
         private set
+
+    /** Increases every time the app comes to the front (MainActivity.onResume). */
+    val foregroundCount = MutableStateFlow(0)
 
     /** Created on first use (only when an APK card is shown). */
     val apkInfo: ApkInfoLoader by lazy { ApkInfoLoader(this) }

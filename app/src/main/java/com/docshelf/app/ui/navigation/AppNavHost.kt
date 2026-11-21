@@ -1,10 +1,9 @@
 package com.docshelf.app.ui.navigation
 
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
@@ -30,15 +29,17 @@ object Routes {
 @Composable
 fun AppNavHost() {
     val nav = rememberNavController()
-    val slide = spring<IntOffset>(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
+    // Quick, standard Material slide (no bounce): the page is in place in ~250 ms.
+    val slide = tween<IntOffset>(durationMillis = 250, easing = FastOutSlowInEasing)
+    val fade = tween<Float>(durationMillis = 200)
 
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
-        enterTransition = { slideInHorizontally(slide) { it / 3 } + fadeIn() },
-        exitTransition = { slideOutHorizontally(slide) { -it / 6 } + fadeOut() },
-        popEnterTransition = { slideInHorizontally(slide) { -it / 6 } + fadeIn() },
-        popExitTransition = { slideOutHorizontally(slide) { it / 3 } + fadeOut() + scaleOut(targetScale = 0.92f) },
+        enterTransition = { slideInHorizontally(slide) { it / 4 } + fadeIn(fade) },
+        exitTransition = { slideOutHorizontally(slide) { -it / 8 } + fadeOut(fade) },
+        popEnterTransition = { slideInHorizontally(slide) { -it / 8 } + fadeIn(fade) },
+        popExitTransition = { slideOutHorizontally(slide) { it / 4 } + fadeOut(fade) },
     ) {
         composable(Routes.HOME) {
             HomeScreen(onOpenSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } })
