@@ -126,7 +126,6 @@ fun HomeScreen(
     var infoFor by remember { mutableStateOf<Document?>(null) }
     var addToFolderFor by remember { mutableStateOf<List<Document>?>(null) }
     var folderForm by remember { mutableStateOf<FolderForm?>(null) }
-    var folderSheetFor by remember { mutableStateOf<Folder?>(null) }
     var deleteFolderFor by remember { mutableStateOf<Folder?>(null) }
 
     // The "+" button shrinks to an icon while scrolling down and grows back when scrolling up.
@@ -390,13 +389,15 @@ fun HomeScreen(
                     onRefresh = { viewModel.refresh(fromPull = true) },
                     onRefreshThreshold = viewModel::onRefreshThresholdReached,
                     onOpenFolder = viewModel::openFolder,
-                    onFolderLongPress = { folderSheetFor = it },
+                    onEditFolder = { folderForm = FolderForm.Edit(it) },
+                    onDeleteFolder = { deleteFolderFor = it },
                     onApproveSuggestion = viewModel::approveSuggestion,
                     onDismissSuggestion = viewModel::dismissSuggestion,
                     onFolderDragStart = viewModel::onFolderDragStart,
                     onFolderDragSwap = viewModel::onFolderDragSwap,
                     onReorderFolders = viewModel::reorderFolders,
                     onSwipeTab = viewModel::swipeTab,
+                    onMenuAction = viewModel::onMenuAction,
                     modifier = contentModifier,
                 )
             }
@@ -473,26 +474,6 @@ fun HomeScreen(
                 }
             },
             onDismiss = { folderForm = null },
-        )
-    }
-    folderSheetFor?.let { folder ->
-        FolderActionsSheet(
-            folder = folder,
-            onOpen = {
-                folderSheetFor = null
-                viewModel.openFolder(folder)
-            },
-            onEdit = {
-                folderSheetFor = null
-                viewModel.onMenuAction()
-                folderForm = FolderForm.Edit(folder)
-            },
-            onDelete = {
-                folderSheetFor = null
-                viewModel.onMenuAction()
-                deleteFolderFor = folder
-            },
-            onDismiss = { folderSheetFor = null },
         )
     }
     deleteFolderFor?.let { folder ->
@@ -579,13 +560,15 @@ private fun TabContent(
     onRefresh: () -> Unit,
     onRefreshThreshold: () -> Unit,
     onOpenFolder: (Folder) -> Unit,
-    onFolderLongPress: (Folder) -> Unit,
+    onEditFolder: (Folder) -> Unit,
+    onDeleteFolder: (Folder) -> Unit,
     onApproveSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
     onDismissSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
     onFolderDragStart: () -> Unit,
     onFolderDragSwap: () -> Unit,
     onReorderFolders: (List<String>) -> Unit,
     onSwipeTab: (Int) -> Unit,
+    onMenuAction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Swipe across the middle of the list → next / previous tab. Card edges keep their own
@@ -665,7 +648,9 @@ private fun TabContent(
                         gridState = gridState,
                         bottomPadding = bottomPadding,
                         onOpenFolder = onOpenFolder,
-                        onFolderLongPress = onFolderLongPress,
+                        onEditFolder = onEditFolder,
+                        onDeleteFolder = onDeleteFolder,
+                        onMenuAction = onMenuAction,
                         onApprove = onApproveSuggestion,
                         onDismiss = onDismissSuggestion,
                         onDragStart = onFolderDragStart,

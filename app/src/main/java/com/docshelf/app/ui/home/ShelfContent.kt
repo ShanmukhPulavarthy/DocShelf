@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,6 +75,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.TextField
@@ -175,7 +180,10 @@ fun FoldersContent(
     gridState: LazyGridState,
     bottomPadding: Dp,
     onOpenFolder: (Folder) -> Unit,
-    onFolderLongPress: (Folder) -> Unit,
+    /** Folder menu (press and hold without moving): Edit / Delete. */
+    onEditFolder: (Folder) -> Unit,
+    onDeleteFolder: (Folder) -> Unit,
+    onMenuAction: () -> Unit,
     onApprove: (FolderSuggestion) -> Unit,
     onDismiss: (FolderSuggestion) -> Unit,
     onDragStart: () -> Unit,
@@ -199,7 +207,10 @@ fun FoldersContent(
     val currentOnStart by rememberUpdatedState(onDragStart)
     val currentOnSwap by rememberUpdatedState(onDragSwap)
     val currentOnReorder by rememberUpdatedState(onReorder)
-    val currentOnMenu by rememberUpdatedState(onFolderLongPress)
+    // Compact menu opened at the finger, like the file menu.
+    var menu by remember { mutableStateOf<Pair<Folder, Offset>?>(null) }
+    var gridHeight by remember { mutableIntStateOf(0) }
+    val currentOnMenu: (Folder, Offset) -> Unit = { f, at -> menu = f to at }
 
     fun folderAt(position: Offset): String? = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
         info.key is String && currentWorking.any { it.folder.id == info.key } &&
@@ -242,6 +253,7 @@ fun FoldersContent(
         }
     }
 
+    Box(Modifier.fillMaxSize().onSizeChanged { gridHeight = it.height }) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 150.dp),
         state = gridState,
@@ -278,7 +290,7 @@ fun FoldersContent(
                     dragId = null
                     dragOffset = Offset.Zero
                     when {
-                        distance < slop -> folder?.let(currentOnMenu) // held without moving: options
+                        distance < slop -> folder?.let { currentOnMenu(it, finger) } // held without moving: options
                         currentWorking.map { it.folder.id } != currentSaved.map { it.folder.id } ->
                             currentOnReorder(currentWorking.map { it.folder.id })
                     }
@@ -328,6 +340,56 @@ fun FoldersContent(
         items(state.suggestions, key = { "sg-${it.keyword}" }, span = { GridItemSpan(maxLineSpan) }) {
             SuggestionCard(it, { onApprove(it) }, { onDismiss(it) }, Modifier.animateItem())
         }
+    }
+    val shown = menu
+    val offset = with(density) {
+        shown?.second?.let { DpOffset(it.x.toDp(), (it.y - gridHeight).toDp()) } ?: DpOffset.Zero
+    }
+    DropdownMenu(
+        expanded = shown != null,
+        onDismissRequest = { menu = null },
+        offset = offset,
+        shape = RoundedCornerShape(20.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        if (shown != null) {
+            val folder = shown.first
+            Text(
+                folder.name,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).widthIn(max = 220.dp),
+            )
+            DropdownMenuItem(
+                text = { Text("Open") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_folder), null) },
+                onClick = {
+                    menu = null
+                    onOpenFolder(folder)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Edit folder") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null) },
+                onClick = {
+                    menu = null
+                    onMenuAction()
+                    onEditFolder(folder)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Delete folder", color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) },
+                onClick = {
+                    menu = null
+                    onMenuAction()
+                    onDeleteFolder(folder)
+                },
+            )
+        }
+    }
     }
 }
 
@@ -483,50 +545,14 @@ fun FolderDetail(
     }
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.statusBarsPadding()) {
+            // Same place and shape as the home search bar; back button on its left.
             Row(
-                Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
                     Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
                 }
-                Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                    Text(folder.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${entry.documents.size} ${if (entry.documents.size == 1) "file" else "files"}" +
-                            if (folder.isSmart) " · smart folder" else "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Box {
-                    IconButton(onClick = { menu = true }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "Folder options")
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(16.dp)) {
-                        DropdownMenuItem(
-                            text = { Text("Edit folder") },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null) },
-                            onClick = {
-                                menu = false
-                                onEdit()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete folder") },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null) },
-                            onClick = {
-                                menu = false
-                                onDelete()
-                            },
-                        )
-                    }
-                }
-            }
-            if (folder.isSmart) {
-                Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { KeywordChips(folder.keywords) }
-            }
-            if (entry.documents.isNotEmpty()) {
                 TextField(
                     value = query,
                     onValueChange = { query = it },
@@ -551,8 +577,44 @@ fun FolderDetail(
                     ),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                 )
+                Box {
+                    IconButton(onClick = { menu = true }, shapes = IconButtonDefaults.shapes()) {
+                        Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "Folder options")
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(16.dp)) {
+                        DropdownMenuItem(
+                            text = { Text("Edit folder") },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null) },
+                            onClick = {
+                                menu = false
+                                onEdit()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete folder") },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null) },
+                            onClick = {
+                                menu = false
+                                onDelete()
+                            },
+                        )
+                    }
+                }
+            }
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp)) {
+                Text(folder.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${entry.documents.size} ${if (entry.documents.size == 1) "file" else "files"}" +
+                        if (folder.isSmart) " · smart folder" else "",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (folder.isSmart) {
+                    Spacer(Modifier.height(6.dp))
+                    KeywordChips(folder.keywords)
+                }
             }
             LazyColumn(
                 state = listState,
@@ -808,57 +870,6 @@ fun AddToFolderSheet(
                 ) { Text("Done") }
             }
         }
-    }
-}
-
-// ---------------------------------------------------------------------------------------
-// Folder options (press and hold a folder card)
-// ---------------------------------------------------------------------------------------
-
-@Composable
-fun FolderActionsSheet(
-    folder: Folder,
-    onOpen: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    fun then(action: () -> Unit) {
-        scope.launch { sheetState.hide() }.invokeOnCompletion { action() }
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            Text(folder.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 24.dp))
-            SheetRow(R.drawable.ic_folder, "Open") { then(onOpen) }
-            SheetRow(R.drawable.ic_edit, "Edit folder") { then(onEdit) }
-            SheetRow(R.drawable.ic_delete, "Delete folder", danger = true) { then(onDelete) }
-        }
-    }
-}
-
-@Composable
-private fun SheetRow(@DrawableRes icon: Int, label: String, danger: Boolean = false, onClick: () -> Unit) {
-    val tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .background(
-                    if (danger) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    RoundedCornerShape(14.dp),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(16.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium, color = tint)
     }
 }
 
