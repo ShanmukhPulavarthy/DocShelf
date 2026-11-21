@@ -21,8 +21,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Bump BOTH for every new APK (see CLAUDE.md). Never change applicationId.
-        versionCode = 8
-        versionName = "2.5"
+        versionCode = 9
+        versionName = "2.6"
     }
 
     signingConfigs {

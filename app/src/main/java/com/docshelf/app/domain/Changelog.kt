@@ -12,6 +12,16 @@ data class Release(val version: String, val date: String, val changes: List<Chan
 /** Newest first; the first entry is the current version. Add one for every new APK (CLAUDE.md). */
 val Changelog: List<Release> = listOf(
     Release(
+        "2.6", "November 2026",
+        listOf(
+            Change("Fast again", "Tapping, switching tabs, opening folders and selecting files are instant again: folders and suggestions are now only worked out when your files change, not on every tap.", R.drawable.ic_check),
+            Change("Tabs answer every tap", "The tab bar only scrolls when the tab you pick is off-screen, so quick taps are never missed, and changing tabs is smoother.", R.drawable.ic_arrow_forward),
+            Change("Type tabs in folders", "Folders with different kinds of files get the same tabs as the home screen, plus All Docs.", R.drawable.ic_folder),
+            Change("Cleaner, same tabs", "The Document cleaner uses the home screen's tab bar too.", R.drawable.ic_cleaner),
+            Change("Steady selection bar", "The selection bar floats over the list, always shows how many files are selected, and the + button no longer jumps.", R.drawable.ic_select_all),
+        ),
+    ),
+    Release(
         "2.5", "November 2026",
         listOf(
             Change("Undo really undoes", "Undoing a swipe-delete no longer sends the file straight back to the trash.", R.drawable.ic_check),
