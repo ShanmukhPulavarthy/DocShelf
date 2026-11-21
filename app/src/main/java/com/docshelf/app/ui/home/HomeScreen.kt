@@ -66,7 +66,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import kotlin.math.abs
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
@@ -589,23 +592,35 @@ private fun TabContent(
     onMenuAction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Swipe across the middle of the list → next / previous tab. Card edges keep their own
-    // file swipes (they consume the drag first), and vertical scrolling is unaffected.
-    val tabSwipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
+    // Tab swipes: a sideways (or, if allowed, diagonal) swipe anywhere changes the tab when the
+    // finger lifts. It only watches (Final pass, consumes nothing), so scrolling still works.
+    // Skipped when the gesture started on a card's edge strip (file swipe) or began with a
+    // press-and-hold (menus, dragging folders or tabs).
+    val areas = state.swipe.areas
+    val tabDistance = with(LocalDensity.current) { areas.tabDistanceDp.dp.toPx() }
     val currentOnSwipeTab by rememberUpdatedState(onSwipeTab)
-    val tabSwipeModifier = if (state.swipe.tabSwipes && !state.isSelecting) {
-        Modifier.pointerInput(Unit) {
-            var total = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { total = 0f },
-                onHorizontalDrag = { change, amount ->
-                    change.consume()
-                    total += amount
-                },
-                onDragEnd = {
-                    if (total <= -tabSwipeThreshold) currentOnSwipeTab(1) else if (total >= tabSwipeThreshold) currentOnSwipeTab(-1)
-                },
-            )
+    val tabSwipeModifier = if (areas.tabSwipes && !state.isSelecting) {
+        Modifier.pointerInput(areas) {
+            val holdMs = viewConfiguration.longPressTimeoutMillis
+            val slop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                var last = down.position
+                var movedAt = -1L
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    last = change.position
+                    if (movedAt < 0 && (last - down.position).getDistance() > slop) movedAt = change.uptimeMillis
+                    if (!change.pressed) break
+                }
+                if (EdgeSwipe.claimedAt >= down.uptimeMillis) return@awaitEachGesture
+                if (movedAt < 0 || movedAt - down.uptimeMillis > holdMs) return@awaitEachGesture
+                val dx = last.x - down.position.x
+                val dy = last.y - down.position.y
+                val sideways = if (areas.diagonal) abs(dx) >= abs(dy) * 0.7f else abs(dx) >= abs(dy) * 2f
+                if (abs(dx) >= tabDistance && sideways) currentOnSwipeTab(if (dx < 0) 1 else -1)
+            }
         }
     } else {
         Modifier

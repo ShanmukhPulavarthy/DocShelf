@@ -136,7 +136,8 @@ fun DocumentItem(
     var width by remember { mutableIntStateOf(0) }
     var fromLeftEdge by remember { mutableStateOf(true) }
     var fromRightEdge by remember { mutableStateOf(true) }
-    val fraction = c.swipe.edgeFraction
+    val edgePx = with(LocalDensity.current) { c.swipe.areas.edgeWidthDp.dp.toPx() }
+    val edgeOnly = c.swipe.areas.edgeOnly
     var lastTouch by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
     val onSwipe by rememberUpdatedState(c.onSwipe)
@@ -153,12 +154,16 @@ fun DocumentItem(
         state = state,
         modifier = modifier
             .onSizeChanged { width = it.width }
-            .pointerInput(fraction) {
+            .pointerInput(edgeOnly, edgePx, right, left) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     lastTouch = SystemClock.uptimeMillis()
-                    fromLeftEdge = fraction == null || down.position.x <= width * fraction
-                    fromRightEdge = fraction == null || down.position.x >= width * (1f - fraction)
+                    fromLeftEdge = !edgeOnly || down.position.x <= edgePx
+                    fromRightEdge = !edgeOnly || down.position.x >= width - edgePx
+                    // Tell the tab-swipe detector this gesture belongs to the card.
+                    if ((fromLeftEdge && right != SwipeAction.None) || (fromRightEdge && left != SwipeAction.None)) {
+                        EdgeSwipe.claimedAt = down.uptimeMillis
+                    }
                 }
             },
         enableDismissFromStartToEnd = right != SwipeAction.None && fromLeftEdge,
@@ -446,6 +451,12 @@ private fun MenuRow(@DrawableRes icon: Int, label: String, danger: Boolean = fal
         Spacer(Modifier.width(14.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = tint)
     }
+}
+
+/** Shared between the cards and the tab-swipe detector: when a card's edge strip took a gesture. */
+object EdgeSwipe {
+    @Volatile
+    var claimedAt: Long = -1L
 }
 
 /** A swipe must finish within this long after the finger touched the card. */

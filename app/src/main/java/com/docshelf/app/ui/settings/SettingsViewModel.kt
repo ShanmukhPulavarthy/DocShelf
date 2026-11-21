@@ -12,6 +12,7 @@ import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.DocType
 import com.docshelf.app.domain.ShakeAction
 import com.docshelf.app.domain.SwipeAction
+import com.docshelf.app.domain.SwipeAreas
 import com.docshelf.app.domain.ThemeMode
 import com.docshelf.app.haptics.HapticsManager
 import com.docshelf.app.haptics.HapticsSource
@@ -73,8 +74,8 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setApkSwipeActions(right, left) }
     }
 
-    fun setSwipeAreas(edgeSwipes: Boolean, edgeFraction: Float, tabSwipes: Boolean) {
-        viewModelScope.launch { repository.setSwipeAreas(edgeSwipes, edgeFraction, tabSwipes) }
+    fun setSwipeAreas(areas: SwipeAreas) {
+        viewModelScope.launch { repository.setSwipeAreas(areas) }
     }
 
     fun onSliderStep() = haptics.lightTap()

@@ -27,6 +27,7 @@ import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
 import com.docshelf.app.domain.ShakeAction
 import com.docshelf.app.domain.SwipeAction
+import com.docshelf.app.domain.SwipeAreas
 import com.docshelf.app.domain.comparator
 import com.docshelf.app.haptics.HapticsManager
 import kotlin.coroutines.cancellation.CancellationException
@@ -105,9 +106,7 @@ data class SwipePrefs(
     val left: SwipeAction = SwipeAction.Delete,
     val apkRight: SwipeAction = SwipeAction.Install,
     val apkLeft: SwipeAction = SwipeAction.Delete,
-    /** Null = file swipes work from anywhere on the card. */
-    val edgeFraction: Float? = 0.15f,
-    val tabSwipes: Boolean = true,
+    val areas: SwipeAreas = SwipeAreas(),
 )
 
 data class FolderEntry(val folder: Folder, val documents: List<Document>)
@@ -141,8 +140,7 @@ class HomeViewModel(
                 left = it.swipeLeft,
                 apkRight = it.apkSwipeRight,
                 apkLeft = it.apkSwipeLeft,
-                edgeFraction = it.edgeFraction.takeIf { _ -> it.edgeSwipes },
-                tabSwipes = it.tabSwipes,
+                areas = it.swipeAreas,
             ),
             it.allDocsTypes,
         )

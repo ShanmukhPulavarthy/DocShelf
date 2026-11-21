@@ -6,7 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.docshelf.app.domain.AppSettings
@@ -16,6 +16,7 @@ import com.docshelf.app.domain.SortField
 import com.docshelf.app.domain.SortOption
 import com.docshelf.app.domain.ShakeAction
 import com.docshelf.app.domain.SwipeAction
+import com.docshelf.app.domain.SwipeAreas
 import com.docshelf.app.domain.ThemeMode
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -53,10 +54,12 @@ class SettingsRepository(context: Context) {
         it[APK_SWIPE_LEFT] = left.name
     }
 
-    suspend fun setSwipeAreas(edgeSwipes: Boolean, edgeFraction: Float, tabSwipes: Boolean) = store.edit {
-        it[EDGE_SWIPES] = edgeSwipes
-        it[EDGE_FRACTION] = edgeFraction
-        it[TAB_SWIPES] = tabSwipes
+    suspend fun setSwipeAreas(a: SwipeAreas) = store.edit {
+        it[EDGE_SWIPES] = a.edgeOnly
+        it[EDGE_WIDTH] = a.edgeWidthDp
+        it[TAB_SWIPES] = a.tabSwipes
+        it[TAB_DISTANCE] = a.tabDistanceDp
+        it[TAB_DIAGONAL] = a.diagonal
     }
 
     suspend fun setSearchOnStart(on: Boolean) = store.edit { it[SEARCH_ON_START] = on }
@@ -93,9 +96,13 @@ class SettingsRepository(context: Context) {
             swipeRight = enumOrNull<SwipeAction>(this[SWIPE_RIGHT]) ?: defaults.swipeRight,
             swipeLeft = enumOrNull<SwipeAction>(this[SWIPE_LEFT]) ?: defaults.swipeLeft,
             defaultTab = enumOrNull<DocTab>(this[DEFAULT_TAB]) ?: defaults.defaultTab,
-            edgeSwipes = this[EDGE_SWIPES] ?: defaults.edgeSwipes,
-            edgeFraction = (this[EDGE_FRACTION] ?: defaults.edgeFraction).coerceIn(0.10f, 0.35f),
-            tabSwipes = this[TAB_SWIPES] ?: defaults.tabSwipes,
+            swipeAreas = SwipeAreas(
+                edgeOnly = this[EDGE_SWIPES] ?: defaults.swipeAreas.edgeOnly,
+                edgeWidthDp = (this[EDGE_WIDTH] ?: defaults.swipeAreas.edgeWidthDp).coerceIn(12, 56),
+                tabSwipes = this[TAB_SWIPES] ?: defaults.swipeAreas.tabSwipes,
+                tabDistanceDp = (this[TAB_DISTANCE] ?: defaults.swipeAreas.tabDistanceDp).coerceIn(48, 160),
+                diagonal = this[TAB_DIAGONAL] ?: defaults.swipeAreas.diagonal,
+            ),
             apkSwipeRight = enumOrNull<SwipeAction>(this[APK_SWIPE_RIGHT]) ?: defaults.apkSwipeRight,
             apkSwipeLeft = enumOrNull<SwipeAction>(this[APK_SWIPE_LEFT]) ?: defaults.apkSwipeLeft,
             shakeAction = enumOrNull<ShakeAction>(this[SHAKE]) ?: defaults.shakeAction,
@@ -120,7 +127,9 @@ class SettingsRepository(context: Context) {
         val DEFAULT_TAB = stringPreferencesKey("default_tab")
         val ALL_DOCS_TYPES = stringPreferencesKey("all_docs_types")
         val EDGE_SWIPES = booleanPreferencesKey("edge_swipes")
-        val EDGE_FRACTION = floatPreferencesKey("edge_fraction")
+        val EDGE_WIDTH = intPreferencesKey("edge_width_dp")
+        val TAB_DISTANCE = intPreferencesKey("tab_swipe_distance_dp")
+        val TAB_DIAGONAL = booleanPreferencesKey("tab_swipe_diagonal")
         val TAB_SWIPES = booleanPreferencesKey("tab_swipes")
         val APK_SWIPE_RIGHT = stringPreferencesKey("apk_swipe_right")
         val APK_SWIPE_LEFT = stringPreferencesKey("apk_swipe_left")

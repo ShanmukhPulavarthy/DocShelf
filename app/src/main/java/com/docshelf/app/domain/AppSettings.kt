@@ -47,6 +47,23 @@ enum class ShakeAction(val label: String) {
 /** Actions offered for normal documents (Install is APK-only). */
 val DocumentSwipeActions: List<SwipeAction> = SwipeAction.entries - SwipeAction.Install
 
+/**
+ * File swipes start only on a thin strip at a card's edge; any other horizontal swipe (diagonal
+ * too, if allowed) changes the tab. Tab changes win everywhere except those strips.
+ */
+data class SwipeAreas(
+    /** File swipes only from the card edges (off = from anywhere on a card). */
+    val edgeOnly: Boolean = true,
+    /** Width of each edge strip, in dp (12–56). */
+    val edgeWidthDp: Int = 28,
+    /** Swipe left/right anywhere else to change tab. */
+    val tabSwipes: Boolean = true,
+    /** How far the finger must travel sideways to change tab, in dp (48–160). */
+    val tabDistanceDp: Int = 80,
+    /** Count slanted (diagonal) swipes too, not only flat sideways ones. */
+    val diagonal: Boolean = true,
+)
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val sort: SortOption = SortOption.Default,
@@ -63,12 +80,8 @@ data class AppSettings(
     val defaultTab: DocTab = DocTab.Pdf,
     /** Types the "All Docs" tab includes. */
     val allDocsTypes: Set<DocType> = DocType.entries.toSet() - DocType.Font - DocType.Apk,
-    /** File-action swipes only start on the outer strip of a card. */
-    val edgeSwipes: Boolean = true,
-    /** Width of that strip on each side, as a fraction of the card (0.10–0.35). */
-    val edgeFraction: Float = 0.15f,
-    /** A swipe across the middle of the list switches to the next / previous tab. */
-    val tabSwipes: Boolean = true,
+    /** How file swipes and tab swipes share the screen (Settings → Swipe areas). */
+    val swipeAreas: SwipeAreas = SwipeAreas(),
     /** Separate swipe actions for APK files. */
     val apkSwipeRight: SwipeAction = SwipeAction.Install,
     val apkSwipeLeft: SwipeAction = SwipeAction.Delete,

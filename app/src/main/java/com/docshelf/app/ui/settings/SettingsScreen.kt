@@ -63,6 +63,7 @@ import com.docshelf.app.BuildConfig
 import com.docshelf.app.R
 import com.docshelf.app.domain.ShakeAction
 import com.docshelf.app.domain.SwipeAction
+import com.docshelf.app.domain.SwipeAreas
 import com.docshelf.app.domain.DocumentSwipeActions
 import androidx.compose.material3.Slider
 import com.docshelf.app.data.AppIcon
@@ -194,9 +195,7 @@ fun SettingsScreen(
             item { SectionHeader("Swipe areas") }
             item {
                 SwipeAreaSettings(
-                    edgeSwipes = settings.edgeSwipes,
-                    edgeFraction = settings.edgeFraction,
-                    tabSwipes = settings.tabSwipes,
+                    areas = settings.swipeAreas,
                     onToggle = viewModel::onToggle,
                     onStep = viewModel::onSliderStep,
                     onChange = viewModel::setSwipeAreas,
@@ -770,62 +769,82 @@ private fun HomeScreenSettings(
 
 @Composable
 private fun SwipeAreaSettings(
-    edgeSwipes: Boolean,
-    edgeFraction: Float,
-    tabSwipes: Boolean,
+    areas: SwipeAreas,
     onToggle: () -> Unit,
     onStep: () -> Unit,
-    onChange: (edgeSwipes: Boolean, edgeFraction: Float, tabSwipes: Boolean) -> Unit,
+    onChange: (SwipeAreas) -> Unit,
 ) {
-    // Slider moves locally; saved when the finger lifts. 10 %, 15 %, … 35 %.
-    var fraction by remember(edgeFraction) { mutableStateOf(edgeFraction) }
+    // Sliders move locally and are saved when the finger lifts.
+    var edge by remember(areas.edgeWidthDp) { mutableStateOf(areas.edgeWidthDp.toFloat()) }
+    var distance by remember(areas.tabDistanceDp) { mutableStateOf(areas.tabDistanceDp.toFloat()) }
+    val itemColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+
+    @Composable
+    fun SwitchRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean = true, onCheck: (Boolean) -> Unit) {
+        ListItem(
+            headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
+            supportingContent = { Text(subtitle) },
+            trailingContent = {
+                Switch(checked = checked, enabled = enabled, onCheckedChange = {
+                    onToggle()
+                    onCheck(it)
+                })
+            },
+            colors = itemColors,
+        )
+    }
+
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(vertical = 6.dp)) {
-            ListItem(
-                headlineContent = { Text("File swipes from card edges only", style = MaterialTheme.typography.titleMedium) },
-                supportingContent = {
-                    Text(
-                        if (edgeSwipes) {
-                            "Start a swipe on the outer ${(fraction * 100).toInt()} % of a card (left strip → swipe right, right strip → swipe left)."
-                        } else {
-                            "A swipe anywhere on a card does the file action."
-                        },
-                    )
+            SwitchRow(
+                "File swipes from card edges only",
+                if (areas.edgeOnly) {
+                    "Start a file swipe on the outer ${edge.toInt()} dp of a card: left edge → swipe right, right edge → swipe left."
+                } else {
+                    "A swipe anywhere on a card does the file action."
                 },
-                trailingContent = {
-                    Switch(checked = edgeSwipes, onCheckedChange = {
-                        onToggle()
-                        onChange(it, fraction, tabSwipes)
-                    })
-                },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            )
-            if (edgeSwipes) {
+                areas.edgeOnly,
+            ) { onChange(areas.copy(edgeOnly = it)) }
+            if (areas.edgeOnly) {
                 Slider(
-                    value = fraction,
+                    value = edge,
                     onValueChange = {
-                        if ((it * 100).toInt() / 5 != (fraction * 100).toInt() / 5) onStep()
-                        fraction = it
+                        if (it.toInt() / 4 != edge.toInt() / 4) onStep()
+                        edge = it
                     },
-                    onValueChangeFinished = { onChange(true, fraction, tabSwipes) },
-                    valueRange = 0.10f..0.35f,
-                    steps = 4,
+                    onValueChangeFinished = { onChange(areas.copy(edgeWidthDp = edge.toInt())) },
+                    valueRange = 12f..56f,
                     modifier = Modifier.padding(horizontal = 24.dp),
                 )
             }
-            ListItem(
-                headlineContent = { Text("Swipe across the list to change tabs", style = MaterialTheme.typography.titleMedium) },
-                supportingContent = {
-                    Text(if (edgeSwipes) "Swipes in the middle of the list move to the next or previous tab." else "Turn on edge-only file swipes to leave room for this.")
-                },
-                trailingContent = {
-                    Switch(checked = tabSwipes, onCheckedChange = {
-                        onToggle()
-                        onChange(edgeSwipes, fraction, it)
-                    })
-                },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            )
+            SwitchRow(
+                "Swipe to change tabs",
+                "Swipe left or right anywhere else to go to the next or previous tab. Tabs win everywhere except the card edges.",
+                areas.tabSwipes,
+            ) { onChange(areas.copy(tabSwipes = it)) }
+            if (areas.tabSwipes) {
+                Text(
+                    "Swipe distance: ${distance.toInt()} dp",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+                Slider(
+                    value = distance,
+                    onValueChange = {
+                        if (it.toInt() / 10 != distance.toInt() / 10) onStep()
+                        distance = it
+                    },
+                    onValueChangeFinished = { onChange(areas.copy(tabDistanceDp = distance.toInt())) },
+                    valueRange = 48f..160f,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+                SwitchRow(
+                    "Diagonal swipes count",
+                    "Slanted swipes change tabs too, not only flat sideways ones.",
+                    areas.diagonal,
+                ) { onChange(areas.copy(diagonal = it)) }
+            }
         }
     }
 }
