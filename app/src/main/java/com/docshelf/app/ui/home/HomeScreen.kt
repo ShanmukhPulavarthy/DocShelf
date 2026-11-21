@@ -54,6 +54,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -121,7 +122,13 @@ fun HomeScreen(
 
     // Press-and-hold menus, sheets and dialogs.
     var menuFor by remember { mutableStateOf<String?>(null) }
-    var renameFor by remember { mutableStateOf<Document?>(null) }
+    // Files to rename, one after another (one file = normal rename, several = batch rename).
+    var renameQueue by remember { mutableStateOf<List<Document>>(emptyList()) }
+    var renameIndex by remember { mutableStateOf(0) }
+    fun startRename(docs: List<Document>) {
+        renameQueue = docs
+        renameIndex = 0
+    }
     var deleteFor by remember { mutableStateOf<List<Document>?>(null) }
     var infoFor by remember { mutableStateOf<Document?>(null) }
     var addToFolderFor by remember { mutableStateOf<List<Document>?>(null) }
@@ -194,7 +201,7 @@ fun HomeScreen(
             DocumentAction.AddToFolder -> addToFolderFor = listOf(document)
             DocumentAction.RemoveFromFolder -> inFolder?.let { viewModel.setInFolder(it, document, false) }
             DocumentAction.Select -> viewModel.toggleSelected(document)
-            DocumentAction.Rename -> renameFor = document
+            DocumentAction.Rename -> startRename(listOf(document))
             DocumentAction.Info -> infoFor = document
             DocumentAction.Delete -> deleteFor = listOf(document)
         }
@@ -205,7 +212,7 @@ fun HomeScreen(
             SwipeAction.None -> Unit
             // With a trash, delete at once and offer Undo; without one, ask first.
             SwipeAction.Delete -> if (viewModel.hasTrash) viewModel.deleteNow(document) else deleteFor = listOf(document)
-            SwipeAction.Rename -> renameFor = document
+            SwipeAction.Rename -> startRename(listOf(document))
             SwipeAction.Share -> showResult(context.shareDocument(document), document)
             SwipeAction.Star -> viewModel.toggleStar(document)
             SwipeAction.AddToFolder -> addToFolderFor = listOf(document)
@@ -244,13 +251,10 @@ fun HomeScreen(
                 viewModel.onMenuAction()
                 addToFolderFor = viewModel.selectedDocuments()
             },
-            onRename = if (state.selectedIds.size == 1) {
-                {
-                    viewModel.onMenuAction()
-                    renameFor = viewModel.selectedDocuments().firstOrNull()
-                }
-            } else {
-                null
+            // One file: rename it. Several: rename them one by one ("Save & next").
+            onRename = {
+                viewModel.onMenuAction()
+                startRename(viewModel.selectedDocuments())
             },
             onShare = {
                 viewModel.onMenuAction()
@@ -486,20 +490,34 @@ fun HomeScreen(
             onDismiss = { deleteFolderFor = null },
         )
     }
-    renameFor?.let { document ->
+    renameQueue.getOrNull(renameIndex)?.let { document ->
+        val batch = renameQueue.size > 1
+        fun next() {
+            if (renameIndex + 1 < renameQueue.size) {
+                renameIndex++
+            } else {
+                renameQueue = emptyList()
+                if (batch) viewModel.clearSelection()
+            }
+        }
+        // key(): each file gets a fresh dialog with its own name selected.
+        key(document.id) {
         RenameDialog(
             document = document,
+            step = if (batch) (renameIndex + 1) to renameQueue.size else null,
+            onSkip = if (batch) ({ viewModel.onMenuAction(); next() }) else null,
             validate = { viewModel.validateName(document, it) },
             existing = { viewModel.findNameClash(document, it) },
             onOpenExisting = onOpen,
             // Goes to the trash with Undo; the dialog stays open and the error clears after the re-scan.
             onDeleteExisting = { viewModel.delete(it) },
             onConfirm = {
-                renameFor = null
                 viewModel.rename(document, it)
+                next()
             },
-            onDismiss = { renameFor = null },
+            onDismiss = { renameQueue = emptyList() },
         )
+        }
     }
     deleteFor?.let { docs ->
         DeleteDialog(

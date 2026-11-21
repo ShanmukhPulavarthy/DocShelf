@@ -93,6 +93,10 @@ fun RenameDialog(
     onDeleteExisting: (Document) -> Unit,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    /** Batch rename: (this file's number, how many). Null for a single file. */
+    step: Pair<Int, Int>? = null,
+    /** Batch rename: go to the next file without renaming this one. */
+    onSkip: (() -> Unit)? = null,
 ) {
     var value by remember {
         mutableStateOf(TextFieldValue(document.baseName, selection = TextRange(0, document.baseName.length)))
@@ -109,7 +113,7 @@ fun RenameDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         icon = { Icon(painterResource(R.drawable.ic_edit), contentDescription = null) },
-        title = { Text("Rename") },
+        title = { Text(if (step == null) "Rename" else "Rename ${step.first} of ${step.second}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -156,11 +160,18 @@ fun RenameDialog(
         },
         confirmButton = {
             Button(onClick = { onConfirm(value.text) }, enabled = canSave, shapes = ButtonDefaults.shapes()) {
-                Text("Rename")
+                Text(if (step == null) "Rename" else if (step.first < step.second) "Save & next" else "Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            Row {
+                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(if (step == null) "Cancel" else "Stop") }
+                if (onSkip != null) {
+                    TextButton(onClick = onSkip, shapes = ButtonDefaults.shapes()) {
+                        Text(if (step != null && step.first < step.second) "Skip" else "Skip & finish")
+                    }
+                }
+            }
         },
     )
 }

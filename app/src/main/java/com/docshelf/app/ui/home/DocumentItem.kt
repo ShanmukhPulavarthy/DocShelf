@@ -487,7 +487,7 @@ fun SelectionBar(
     onSelectAll: () -> Unit,
     onStar: () -> Unit,
     onAddToFolder: () -> Unit,
-    /** Shown only when exactly one file is selected. */
+    /** One file: rename. Several: batch rename, one after another. */
     onRename: (() -> Unit)?,
     onShare: () -> Unit,
     onDelete: () -> Unit,
