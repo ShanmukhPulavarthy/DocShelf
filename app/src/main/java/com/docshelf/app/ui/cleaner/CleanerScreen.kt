@@ -69,7 +69,13 @@ import com.docshelf.app.data.DuplicateFinder
 import com.docshelf.app.data.DuplicateGroup
 import com.docshelf.app.data.FileActionResult
 import com.docshelf.app.data.FileActions
+import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.Document
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
 import com.docshelf.app.haptics.HapticsManager
 import com.docshelf.app.ui.components.EmptyState
 import com.docshelf.app.ui.home.openDocument
@@ -94,6 +100,7 @@ sealed interface CleanerEvent {
 }
 
 class CleanerViewModel(
+    private val app: DocShelfApp,
     private val repository: DocumentRepository,
     private val finder: DuplicateFinder,
     private val fileActions: FileActions,
@@ -109,17 +116,21 @@ class CleanerViewModel(
     private val _events = Channel<CleanerEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
-    // Starts only when this screen opens.
-    init { scan() }
+    // Starts only when this screen opens — and only the first time while the app is running;
+    // after that the remembered results show at once (the refresh button scans again).
+    init {
+        val cached = app.duplicateCache
+        if (cached != null) _state.value = CleanerState.Done(cached) else scan()
+    }
 
     fun scan() {
         _state.value = CleanerState.Scanning(0, 0)
         viewModelScope.launch {
             val docs = repository.loadDocuments()
             val groups = finder.find(docs) { done, total -> _state.value = CleanerState.Scanning(done, total) }
-            _marked.value = groups.filter { it.kind == DuplicateGroup.Kind.Exact }
-                .flatMap { g -> g.documents.drop(1).map { it.id } }
-                .toSet()
+            // Nothing is ticked until the user chooses ("Select all duplicates" or one by one).
+            _marked.value = emptySet()
+            app.duplicateCache = groups
             _state.value = CleanerState.Done(groups)
             haptics.confirm()
         }
@@ -131,6 +142,16 @@ class CleanerViewModel(
     }
 
     fun onTap() = haptics.menuAction()
+
+    /**
+     * Ticks every extra copy in [groups] (all but the newest of each identical set); if they are
+     * all ticked already, unticks them. "Similar names" groups are never ticked automatically.
+     */
+    fun selectAllDuplicates(groups: List<DuplicateGroup>) {
+        haptics.confirm()
+        val extras = groups.filter { it.kind == DuplicateGroup.Kind.Exact }.flatMap { g -> g.documents.drop(1).map { it.id } }.toSet()
+        _marked.value = if (extras.isNotEmpty() && _marked.value.containsAll(extras)) _marked.value - extras else _marked.value + extras
+    }
 
     fun trashMarked() {
         val groups = (_state.value as? CleanerState.Done)?.groups ?: return
@@ -159,9 +180,9 @@ class CleanerViewModel(
 
     private fun removeFromResults(ids: Set<Long>) {
         val groups = (_state.value as? CleanerState.Done)?.groups ?: return
-        _state.value = CleanerState.Done(
-            groups.map { it.copy(documents = it.documents.filterNot { d -> d.id in ids }) }.filter { it.documents.size > 1 },
-        )
+        val left = groups.map { it.copy(documents = it.documents.filterNot { d -> d.id in ids }) }.filter { it.documents.size > 1 }
+        app.duplicateCache = left
+        _state.value = CleanerState.Done(left)
         _marked.value = _marked.value - ids
     }
 
@@ -169,7 +190,7 @@ class CleanerViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as DocShelfApp
-                CleanerViewModel(app.documentRepository, DuplicateFinder(app), app.fileActions, app.haptics)
+                CleanerViewModel(app, app.documentRepository, DuplicateFinder(app), app.fileActions, app.haptics)
             }
         }
     }
@@ -223,6 +244,17 @@ fun CleanerScreen(
                         shapes = IconButtonDefaults.shapes(),
                     ) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back") }
                 },
+                actions = {
+                    if (state is CleanerState.Done) {
+                        IconButton(
+                            onClick = {
+                                viewModel.onTap()
+                                viewModel.scan()
+                            },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) { Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Scan again") }
+                    }
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -269,24 +301,65 @@ fun CleanerScreen(
                     EmptyState(icon = R.drawable.ic_check, headline = "No duplicates", supporting = "Every document on this phone is unique.")
                 }
             } else {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = padding.calculateTopPadding() + 8.dp,
-                        bottom = padding.calculateBottomPadding() + 24.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(s.groups, key = { g -> g.kind.name + g.documents.joinToString(",") { it.id.toString() } }) { group ->
-                        GroupCard(
-                            group = group,
-                            marked = marked,
-                            onToggle = viewModel::toggle,
-                            onOpen = { context.openDocument(it) },
-                            modifier = Modifier.animateItem(),
+                // One page per type, like the home screen tabs, plus All Docs at the end.
+                val tabs = DocTab.entries.filter { t ->
+                    t.kind == DocTab.Kind.Type && s.groups.any { g -> g.documents.first().type == t.type }
+                } + DocTab.All
+                var tabName by rememberSaveable { mutableStateOf(tabs.first().name) }
+                val tab = tabs.firstOrNull { it.name == tabName } ?: tabs.first()
+                val shown = if (tab == DocTab.All) s.groups else s.groups.filter { it.documents.first().type == tab.type }
+                val extras = shown.filter { it.kind == DuplicateGroup.Kind.Exact }.flatMap { g -> g.documents.drop(1).map { it.id } }
+                val allTicked = extras.isNotEmpty() && marked.containsAll(extras)
+                Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+                    PrimaryScrollableTabRow(
+                        selectedTabIndex = tabs.indexOf(tab),
+                        edgePadding = 8.dp,
+                        containerColor = Color.Transparent,
+                        divider = {},
+                    ) {
+                        tabs.forEach { t ->
+                            val count = if (t == DocTab.All) s.groups.size else s.groups.count { it.documents.first().type == t.type }
+                            Tab(
+                                selected = t == tab,
+                                onClick = {
+                                    viewModel.onTap()
+                                    tabName = t.name
+                                },
+                                text = { Text("${t.title} · $count") },
+                                icon = { Icon(painterResource(t.iconRes()), null, Modifier.size(20.dp)) },
+                            )
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${shown.size} ${if (shown.size == 1) "group" else "groups"}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
                         )
+                        if (extras.isNotEmpty()) {
+                            FilledTonalButton(onClick = { viewModel.selectAllDuplicates(shown) }, shapes = ButtonDefaults.shapes()) {
+                                Text(if (allTicked) "Unselect duplicates" else "Select all duplicates")
+                            }
+                        }
+                    }
+                    LazyColumn(
+                        Modifier.fillMaxWidth().weight(1f),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(shown, key = { g -> g.kind.name + g.documents.joinToString(",") { it.id.toString() } }) { group ->
+                            GroupCard(
+                                group = group,
+                                marked = marked,
+                                onToggle = viewModel::toggle,
+                                onOpen = { context.openDocument(it) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                 }
             }

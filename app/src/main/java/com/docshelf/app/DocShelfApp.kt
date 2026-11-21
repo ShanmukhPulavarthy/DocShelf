@@ -37,6 +37,10 @@ class DocShelfApp : Application() {
     lateinit var shelf: ShelfStore
         private set
 
+    /** Document cleaner results, kept in memory until the app process ends (no re-scan on reopen). */
+    @Volatile
+    var duplicateCache: List<com.docshelf.app.data.DuplicateGroup>? = null
+
     /** Increases every time the app comes to the front (MainActivity.onResume). */
     val foregroundCount = MutableStateFlow(0)
 
