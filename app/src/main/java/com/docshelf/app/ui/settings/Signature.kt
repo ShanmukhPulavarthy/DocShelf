@@ -137,7 +137,7 @@ fun MadeByCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    "Made by",
+                    "Idea by",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

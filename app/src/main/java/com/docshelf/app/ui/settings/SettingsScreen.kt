@@ -67,6 +67,10 @@ import com.docshelf.app.domain.SwipeAreas
 import com.docshelf.app.domain.DocumentSwipeActions
 import androidx.compose.material3.Slider
 import com.docshelf.app.data.AppIcon
+import com.docshelf.app.data.AppIconManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import com.docshelf.app.domain.Changelog
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -106,6 +110,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val appIcon by viewModel.appIcon.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -155,10 +160,7 @@ fun SettingsScreen(
                 )
             }
             item { SectionHeader("App icon") }
-            item {
-                val icon by viewModel.appIcon.collectAsStateWithLifecycle()
-                AppIconPicker(selected = icon, onSelect = viewModel::setAppIcon)
-            }
+            item { AppIconPicker(selected = appIcon, onSelect = viewModel::setAppIcon) }
             item { SectionHeader("Feedback") }
             item {
                 HapticsSetting(
@@ -253,7 +255,7 @@ fun SettingsScreen(
                 }
             }
             item { SectionHeader("About") }
-            item { AboutCard() }
+            item { AboutCard(appIcon) }
             item {
                 MadeByCard(
                     alternate = settings.altSignature,
@@ -463,7 +465,14 @@ private fun HapticsSetting(
 }
 
 @Composable
-private fun AboutCard() {
+private fun AboutCard(icon: AppIcon) {
+    val context = LocalContext.current
+    // The real launcher icon in the chosen style (re-read when the style changes).
+    val bitmap = remember(icon) {
+        runCatching {
+            AppIconManager(context).currentDrawable()?.toBitmap(144, 144)?.asImageBitmap()
+        }.getOrNull()
+    }
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -471,20 +480,20 @@ private fun AboutCard() {
         ListItem(
             headlineContent = { Text("DocShelf", style = MaterialTheme.typography.titleMedium) },
             supportingContent = {
-                Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                Text("Version ${BuildConfig.VERSION_NAME}")
             },
             leadingContent = {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_doc_all),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+                if (bitmap != null) {
+                    Image(bitmap, contentDescription = "DocShelf icon", modifier = Modifier.size(52.dp))
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = "DocShelf icon")
+                    }
                 }
             },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),

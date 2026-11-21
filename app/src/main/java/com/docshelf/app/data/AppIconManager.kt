@@ -50,6 +50,10 @@ class AppIconManager(context: Context) {
             }
         } ?: AppIcon.Theme
 
+    /** The home-screen icon as it looks right now (current style), for the About card. */
+    fun currentDrawable(): android.graphics.drawable.Drawable? =
+        runCatching { pm.getActivityIcon(component(current)) }.getOrNull()
+
     fun set(icon: AppIcon) {
         if (icon == current) return
         // Enable the new one first, so the app always has a launcher entry.
