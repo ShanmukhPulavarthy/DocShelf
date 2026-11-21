@@ -105,7 +105,7 @@ import com.docshelf.app.ui.components.MorphShape
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenTrash: () -> Unit,
-    onOpenWhatsNew: (String) -> Unit,
+    onOpenWhatsNew: () -> Unit,
     onOpenCleaner: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
@@ -235,23 +235,17 @@ fun SettingsScreen(
             item { SectionHeader("What's new") }
             item {
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    FlowRow(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Changelog.forEachIndexed { i, release ->
-                            val onClick = {
-                                viewModel.onMenuOpen()
-                                onOpenWhatsNew(release.version)
-                            }
-                            if (i == 0) {
-                                Button(onClick = onClick, shapes = ButtonDefaults.shapes()) { Text("What's new · ${release.version}") }
-                            } else {
-                                FilledTonalButton(onClick = onClick, shapes = ButtonDefaults.shapes()) { Text("What's new · ${release.version}") }
-                            }
-                        }
-                    }
+                    ListItem(
+                        headlineContent = { Text("What's new", style = MaterialTheme.typography.titleMedium) },
+                        supportingContent = { Text("Version ${Changelog.first().version} and earlier") },
+                        leadingContent = { Icon(painterResource(R.drawable.ic_star), contentDescription = null) },
+                        trailingContent = { Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.clickable {
+                            viewModel.onMenuOpen()
+                            onOpenWhatsNew()
+                        },
+                    )
                 }
             }
             item { SectionHeader("About") }

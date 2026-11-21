@@ -49,14 +49,14 @@ fun AppNavHost() {
                 onBack = { nav.popBackStack() },
                 onOpenTrash = { nav.navigate(Routes.TRASH) { launchSingleTop = true } },
                 onOpenCleaner = { nav.navigate(Routes.CLEANER) { launchSingleTop = true } },
-                onOpenWhatsNew = { version -> nav.navigate("${Routes.WHATS_NEW}/$version") { launchSingleTop = true } },
+                onOpenWhatsNew = { nav.navigate(Routes.WHATS_NEW) { launchSingleTop = true } },
             )
         }
         composable(Routes.CLEANER) {
             CleanerScreen(onBack = { nav.popBackStack() })
         }
-        composable("${Routes.WHATS_NEW}/{version}") { entry ->
-            WhatsNewScreen(version = entry.arguments?.getString("version").orEmpty(), onBack = { nav.popBackStack() })
+        composable(Routes.WHATS_NEW) {
+            WhatsNewScreen(onBack = { nav.popBackStack() })
         }
         composable(Routes.TRASH) {
             TrashScreen(onBack = { nav.popBackStack() })
