@@ -554,12 +554,9 @@ fun FolderDetail(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            if (selectionBar != null) {
-                selectionBar()
-            }
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -593,6 +590,8 @@ fun FolderDetail(
                     }
                 }
             }
+            // Bottom, like the home screen, so the list never moves when selecting.
+            if (selectionBar != null) selectionBar()
         }
     }
 }

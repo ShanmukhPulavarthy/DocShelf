@@ -73,4 +73,6 @@ data class AppSettings(
     val apkSwipeRight: SwipeAction = SwipeAction.Install,
     val apkSwipeLeft: SwipeAction = SwipeAction.Delete,
     val shakeAction: ShakeAction = ShakeAction.Delete,
+    /** Put the cursor in the search bar (keyboard up) when DocShelf starts. */
+    val searchOnStart: Boolean = false,
 )

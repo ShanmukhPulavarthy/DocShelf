@@ -149,6 +149,8 @@ fun SettingsScreen(
                     onOpen = viewModel::onMenuOpen,
                     onDefaultTab = viewModel::setDefaultTab,
                     onAllDocsTypes = viewModel::setAllDocsTypes,
+                    searchOnStart = settings.searchOnStart,
+                    onSearchOnStart = viewModel::setSearchOnStart,
                 )
             }
             item { SectionHeader("App icon") }
@@ -659,6 +661,8 @@ private fun HomeScreenSettings(
     onOpen: () -> Unit,
     onDefaultTab: (DocTab) -> Unit,
     onAllDocsTypes: (Set<DocType>) -> Unit,
+    searchOnStart: Boolean,
+    onSearchOnStart: (Boolean) -> Unit,
 ) {
     var tabMenu by remember { mutableStateOf(false) }
     var typesDialog by remember { mutableStateOf(false) }
@@ -711,6 +715,14 @@ private fun HomeScreenSettings(
                     onOpen()
                     typesDialog = true
                 },
+            )
+            ListItem(
+                headlineContent = { Text("Search on start", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = { Text("Open DocShelf with the keyboard up, ready to type") },
+                leadingContent = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                trailingContent = { Switch(checked = searchOnStart, onCheckedChange = onSearchOnStart) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.clickable { onSearchOnStart(!searchOnStart) },
             )
         }
     }

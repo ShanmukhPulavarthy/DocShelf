@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -493,7 +494,12 @@ fun SelectionBar(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp).height(56.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)
+            .height(60.dp),
+        shadowElevation = 6.dp,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
@@ -502,8 +508,8 @@ fun SelectionBar(
                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel selection")
             }
             Text(
-                "$count",
-                style = MaterialTheme.typography.titleLarge,
+                "$count selected",
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
             )

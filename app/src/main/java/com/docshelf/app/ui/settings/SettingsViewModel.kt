@@ -81,6 +81,11 @@ class SettingsViewModel(
 
     fun onToggle() = haptics.menuAction()
 
+    fun setSearchOnStart(on: Boolean) {
+        haptics.menuAction()
+        viewModelScope.launch { repository.setSearchOnStart(on) }
+    }
+
     fun setShakeAction(action: ShakeAction) {
         haptics.themeSelect()
         viewModelScope.launch { repository.setShakeAction(action) }

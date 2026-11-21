@@ -119,6 +119,17 @@ enum class DocTab(val title: String, val type: DocType?, val kind: Kind = Kind.T
 
     enum class Kind { Type, All, Starred, Folders }
 
+    /** Search bar text, e.g. "Search PDF Files", "Search APK Files", "Search Starred Files". */
+    val searchHint: String
+        get() = when (this) {
+            All -> "Search All Documents"
+            Starred -> "Search Starred Files"
+            Folders -> "Search Folders"
+            Fonts -> "Search Fonts"
+            Apks -> "Search APK Files"
+            else -> "Search $title Files"
+        }
+
     /** Tabs that show a plain filtered document list. */
     val isDocumentList: Boolean get() = kind == Kind.Type || kind == Kind.All
 

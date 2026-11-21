@@ -230,6 +230,14 @@ class HomeViewModel(
             )
 
     private var lastForeground = -1
+    private var searchOnStartUsed = false
+
+    /** True once per app start when "Search on start" is on. */
+    fun takeSearchOnStart(): Boolean {
+        if (searchOnStartUsed) return false
+        searchOnStartUsed = true
+        return settings.value.searchOnStart
+    }
 
     /** Called with the app's foreground counter; each value triggers at most one scan. */
     fun onAppForeground(count: Int) {
@@ -265,12 +273,8 @@ class HomeViewModel(
     /** Tapping the tab that is already open scrolls its list back to the top. */
     fun selectTab(tab: DocTab) {
         haptics.tabSwitch()
-        if (tab == selectedTab.value) {
-            scrollToTop.value++
-        } else {
-            selection.value = emptySet()
-            selectedTab.value = tab
-        }
+        // The selection is kept: pick files in several tabs, then act on all of them together.
+        if (tab == selectedTab.value) scrollToTop.value++ else selectedTab.value = tab
     }
 
     /** Swipe across the middle of the list: next (+1) or previous (-1) tab in the user's order. */
@@ -324,12 +328,10 @@ class HomeViewModel(
 
     fun openFolder(folder: Folder) {
         haptics.cardOpen()
-        selection.value = emptySet()
         openFolderId.value = folder.id
     }
 
     fun closeFolder() {
-        selection.value = emptySet()
         openFolderId.value = null
     }
 

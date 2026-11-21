@@ -16,6 +16,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +63,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -126,13 +130,31 @@ fun HomeScreen(
     var deleteFolderFor by remember { mutableStateOf<Folder?>(null) }
 
     // The "+" button shrinks to an icon while scrolling down and grows back when scrolling up.
+    // Scrolling the list by hand also puts the keyboard away.
     var fabExpanded by remember { mutableStateOf(true) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val hideKeyboard by rememberUpdatedState {
+        if (searchFocused) {
+            keyboard?.hide()
+            focusManager.clearFocus()
+        }
+    }
     val fabScroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (available.y < -4f) fabExpanded = false else if (available.y > 4f) fabExpanded = true
+                if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) > 6f) hideKeyboard()
                 return Offset.Zero
             }
+        }
+    }
+
+    // Settings → "Search on start": cursor in the search bar once the files are loaded.
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(state.isLoading) {
+        if (!state.isLoading && viewModel.takeSearchOnStart()) {
+            runCatching { searchFocus.requestFocus() }
+            keyboard?.show()
         }
     }
 
@@ -293,6 +315,14 @@ fun HomeScreen(
         Scaffold(
             modifier = Modifier.nestedScroll(fabScroll),
             snackbarHost = { if (state.openFolder == null) SnackbarHost(snackbarHost) },
+            // Selection bar at the bottom, so selecting never pushes the list down.
+            bottomBar = {
+                AnimatedVisibility(
+                    visible = access.isGranted && state.isSelecting && state.openFolder == null,
+                    enter = slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeIn(),
+                    exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(),
+                ) { selectionBar() }
+            },
             floatingActionButton = {
                 AnimatedVisibility(
                     visible = showMain && !state.isSelecting,
@@ -316,12 +346,8 @@ fun HomeScreen(
                     if (access.isGranted) {
                         SearchRow(
                             query = query,
-                            placeholder = when (state.selectedTab) {
-                                DocTab.All -> "Search all documents"
-                                DocTab.Starred -> "Search starred files"
-                                DocTab.Folders -> "Search folders"
-                                else -> "Search ${state.selectedTab.title} files"
-                            },
+                            placeholder = state.selectedTab.searchHint,
+                            focusRequester = searchFocus,
                             onQueryChange = viewModel::onQueryChange,
                             onClear = viewModel::clearQuery,
                             onOpenSettings = {
@@ -330,10 +356,6 @@ fun HomeScreen(
                             },
                             modifier = Modifier.onFocusChanged { searchFocused = it.hasFocus },
                         )
-                    }
-                    // Selection bar sits under the search, so you can keep searching and adding files.
-                    if (access.isGranted && state.isSelecting && state.openFolder == null) {
-                        selectionBar()
                     }
                     if (access.isGranted) {
                         DocTabRow(
@@ -348,7 +370,6 @@ fun HomeScreen(
                         if (state.selectedTab != DocTab.Folders) {
                             SortButtonGroup(sort = state.sort, onSelect = viewModel::selectSort)
                         }
-                        if (!state.isLoading) ResultCount(state)
                     } else {
                         TitleRow {
                             viewModel.onMenuAction()
@@ -531,27 +552,6 @@ private fun TitleRow(onOpenSettings: () -> Unit) {
             Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
         }
     }
-}
-
-@Composable
-private fun ResultCount(state: HomeUiState) {
-    val count = state.countFor(state.selectedTab)
-    val noun = when (state.selectedTab) {
-        DocTab.Folders -> if (count == 1) "folder" else "folders"
-        DocTab.Fonts -> if (count == 1) "font" else "fonts"
-        else -> if (count == 1) "document" else "documents"
-    }
-    val text = when {
-        state.selectedTab == DocTab.Starred && state.activeQuery.isEmpty() -> "$count starred"
-        state.activeQuery.isEmpty() -> "$count $noun"
-        else -> "$count ${if (count == 1) "result" else "results"} for “${state.activeQuery}”"
-    }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-    )
 }
 
 @Composable
