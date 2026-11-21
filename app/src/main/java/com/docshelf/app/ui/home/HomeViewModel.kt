@@ -524,7 +524,7 @@ class HomeViewModel(
     /** Current shake setting (read when a shake happens). */
     val shakeAction: ShakeAction get() = settings.value.shakeAction
 
-    fun onShake() = haptics.longPress()
+    fun onShake() = haptics.shake()
 
     /** "Add to folder" → Done: puts the files into [add] and takes them out of [remove]. */
     fun applyFolderChanges(docs: List<Document>, add: List<Folder>, remove: List<Folder>) {

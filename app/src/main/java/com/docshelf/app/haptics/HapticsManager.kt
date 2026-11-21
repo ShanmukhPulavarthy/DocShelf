@@ -141,6 +141,43 @@ class HapticsManager(context: Context) {
         return listOf(0L to tick, 90L to tick, 180L to click, 330L to heavy)
     }
 
+    /**
+     * Shake → action: a crisp double knock (strong click, then a lighter one), clearly different
+     * from taps. Primitives when available, else the phone's tuned HEAVY_CLICK + CLICK.
+     */
+    fun shake() {
+        if (!enabled) return
+        val v = vibrator ?: return
+        shakeComposed?.let { return vibrate(v, it) }
+        shakeSteps?.forEach { (delayMs, effect) ->
+            if (delayMs == 0L) vibrate(v, effect) else mainHandler.postDelayed({ if (enabled) vibrate(v, effect) }, delayMs)
+        }
+    }
+
+    private val shakeComposed: VibrationEffect? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) composedShake() else null
+
+    private val shakeSteps: List<Pair<Long, VibrationEffect>>? =
+        if (shakeComposed == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) tunedShake() else null
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun composedShake(): VibrationEffect? {
+        val v = vibrator?.takeIf { it.hasVibrator() } ?: return null
+        if (!v.areAllPrimitivesSupported(PRIMITIVE_CLICK)) return null
+        return VibrationEffect.startComposition()
+            .addPrimitive(PRIMITIVE_CLICK, 1f)
+            .addPrimitive(PRIMITIVE_CLICK, 0.7f, 70)
+            .compose()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun tunedShake(): List<Pair<Long, VibrationEffect>>? {
+        val v = vibrator?.takeIf { it.hasVibrator() } ?: return null
+        val click = tunedEffect(v, EFFECT_CLICK) ?: return null
+        val heavy = tunedEffect(v, EFFECT_HEAVY_CLICK) ?: click
+        return listOf(0L to heavy, 110L to click)
+    }
+
     /** Press-and-hold opened a menu (document actions, tab drag). */
     fun longPress() = play(Cue.LongPress)
 

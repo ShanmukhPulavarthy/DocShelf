@@ -306,7 +306,14 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
                             cameraDistance = 12f * density.density
                         }
                         .clip(MorphShape(CardIconMorph, morph))
-                        .background(if (flip > 90f) MaterialTheme.colorScheme.primary else colors.container)
+                        // APKs show only their own app icon, without the coloured tile behind it.
+                        .background(
+                            when {
+                                flip > 90f -> MaterialTheme.colorScheme.primary
+                                apk?.icon != null -> Color.Transparent
+                                else -> colors.container
+                            },
+                        )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = ripple(bounded = false, radius = 28.dp),
@@ -327,7 +334,7 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
                             modifier = Modifier.size(28.dp).graphicsLayer { rotationY = 180f },
                         )
                     } else if (apk?.icon != null) {
-                        Image(apk!!.icon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(40.dp))
+                        Image(apk!!.icon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(52.dp))
                     } else {
                         Icon(
                             painterResource(document.type.iconRes()),
@@ -356,7 +363,8 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
                             ).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            // Wraps to a second line (card grows) instead of cutting details off.
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )

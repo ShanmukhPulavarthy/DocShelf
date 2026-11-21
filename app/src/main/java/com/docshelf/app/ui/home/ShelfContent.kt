@@ -107,6 +107,8 @@ import com.docshelf.app.domain.FolderSuggestion
 import com.docshelf.app.domain.mergedKeywords
 import com.docshelf.app.domain.parseKeywords
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.InputChip
+import com.docshelf.app.domain.keywordKey
 import com.docshelf.app.ui.components.EmptyState
 import kotlinx.coroutines.launch
 
@@ -676,22 +678,35 @@ fun FolderEditorSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(editing?.name.orEmpty()) }
-    var keywords by remember { mutableStateOf(editing?.keywords?.joinToString(", ").orEmpty()) }
+    // Each keyword is its own box; the "+" box at the end takes the next one.
+    var chips by remember { mutableStateOf(editing?.keywords.orEmpty()) }
+    var draft by remember { mutableStateOf("") }
+    var mergedNote by remember { mutableStateOf<String?>(null) }
     // The name follows the first keyword until the user types their own name.
     var nameTouched by remember { mutableStateOf(editing != null) }
+    val keywords = (chips + draft.trim()).filter { it.isNotEmpty() }.joinToString(", ")
     val parsed = parseKeywords(keywords)
     val matches = remember(keywords) { countMatches(keywords) }
     val canSave = name.isNotBlank() || parsed.isNotEmpty()
-    // The keyword being typed right now = text after the last comma.
-    val typing = keywords.substringAfterLast(',').trim()
-    val done = parseKeywords(keywords.substringBeforeLast(',', ""))
-    val suggestions = remember(keywords) { similar(typing, done) }
-    val merged = remember(keywords) { mergedKeywords(keywords) }
+    val suggestions = remember(draft, chips) { similar(draft.trim(), chips) }
 
-    fun pick(word: String) {
-        val before = keywords.substringBeforeLast(',', "").trim()
-        keywords = (if (before.isEmpty()) word else "$before, $word") + ", "
-        if (!nameTouched) name = parseKeywords(keywords).firstOrNull().orEmpty()
+    fun syncName() {
+        if (!nameTouched) name = parseKeywords((chips + draft.trim()).joinToString(",")).firstOrNull().orEmpty()
+    }
+
+    /** Adds [word] as a box; a similar existing one (case, plural) is kept instead. */
+    fun addKeyword(word: String) {
+        val w = word.trim().trim(',')
+        draft = ""
+        if (w.isEmpty()) return
+        val same = chips.firstOrNull { keywordKey(it) == keywordKey(w) }
+        if (same != null) {
+            mergedNote = if (same == w) null else "“$w” merged with “$same”"
+        } else {
+            chips = chips + w
+            mergedNote = null
+        }
+        syncName()
     }
 
     fun save() {
@@ -708,40 +723,66 @@ fun FolderEditorSheet(
                 if (editing != null) "Edit folder" else "New folder",
                 style = MaterialTheme.typography.headlineSmall,
             )
-            OutlinedTextField(
-                value = keywords,
-                onValueChange = {
-                    keywords = it
-                    if (!nameTouched) name = parseKeywords(it).firstOrNull().orEmpty()
-                },
-                label = { Text("Keywords (optional)") },
-                placeholder = { Text("e.g. QB, Assignment, Rubrics") },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_label), null) },
-                supportingText = {
-                    Text(
-                        when {
-                            parsed.isEmpty() -> "Leave empty for a normal folder you fill by hand."
-                            else -> "Smart folder · $matches ${if (matches == 1) "file matches" else "files match"} now (upper/lower case doesn't matter). New ones join automatically."
+            Text("Keywords (optional)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                chips.forEach { word ->
+                    InputChip(
+                        selected = true,
+                        onClick = {
+                            chips = chips - word
+                            syncName()
                         },
+                        label = { Text(word) },
+                        trailingIcon = { Icon(painterResource(R.drawable.ic_close), "Remove $word", Modifier.size(16.dp)) },
+                        shape = RoundedCornerShape(10.dp),
                     )
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, capitalization = KeyboardCapitalization.None),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (merged.isNotEmpty()) {
-                Text(
-                    merged.joinToString("  ·  ") { (word, kept) -> "“$word” merged with “$kept”" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
+                }
+                // The "+" box: type a keyword, then + / comma / Done adds it.
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = {
+                        if (it.contains(',')) {
+                            it.split(',').dropLast(1).forEach(::addKeyword)
+                            draft = it.substringAfterLast(',')
+                        } else {
+                            draft = it
+                        }
+                        syncName()
+                    },
+                    placeholder = { Text(if (chips.isEmpty()) "e.g. QB" else "Add") },
+                    trailingIcon = {
+                        IconButton(onClick = { addKeyword(draft) }, enabled = draft.isNotBlank(), shapes = IconButtonDefaults.shapes()) {
+                            Icon(painterResource(R.drawable.ic_add), contentDescription = "Add keyword")
+                        }
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.None),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { addKeyword(draft) }),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.width(168.dp),
                 )
+            }
+            Text(
+                when {
+                    parsed.isEmpty() -> "No keywords: a normal folder you fill by hand."
+                    else -> "Smart folder · $matches ${if (matches == 1) "file matches" else "files match"} now. Keywords match whole words in file names; new files join automatically."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (mergedNote != null) {
+                Text(mergedNote!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
             }
             if (suggestions.isNotEmpty()) {
                 // Tap to add: similar words already used in your file names.
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     suggestions.forEach { sug ->
                         SuggestionChip(
-                            onClick = { pick(sug.keyword) },
+                            onClick = { addKeyword(sug.keyword) },
                             label = { Text("${sug.keyword} · ${sug.matchCount}") },
                             icon = { Icon(painterResource(R.drawable.ic_add), null, Modifier.size(16.dp)) },
                             shape = RoundedCornerShape(10.dp),

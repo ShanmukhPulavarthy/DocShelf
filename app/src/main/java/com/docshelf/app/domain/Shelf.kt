@@ -3,7 +3,8 @@ package com.docshelf.app.domain
 /**
  * A user folder. Folders are shortcuts: the real files never move.
  * - Smart folder: [keywords] not empty → every document whose name contains any keyword
- *   (upper/lower case doesn't matter: "QB" matches "qb_unit1.pdf"), plus anything added by hand.
+ *   as a whole word (upper/lower case and plural "s" don't matter: "QB" matches "qb_unit1.pdf",
+ *   "AP" matches "AP QB.pdf" but not "applied.pdf" or "app.apk"), plus anything added by hand.
  * - Normal folder: no keywords → only the documents added by hand ([docIds]).
  */
 data class Folder(
@@ -18,7 +19,7 @@ data class Folder(
     fun contains(document: Document): Boolean =
         document.id in docIds || matchesKeywords(document.name)
 
-    fun matchesKeywords(name: String): Boolean = keywords.any { name.contains(it, ignoreCase = true) }
+    fun matchesKeywords(name: String): Boolean = keywords.any { nameHasKeyword(name, it) }
 }
 
 /** How often a document was opened from DocShelf. */
@@ -120,7 +121,7 @@ fun suggestFolders(
         .map { (key, _) ->
             // Most common spelling, counted with the rule the folder will use (case-insensitive).
             val word = spelling[key]!!.maxBy { it.value }.key
-            FolderSuggestion(word, documents.count { it.type != DocType.Font && it.name.contains(word, ignoreCase = true) })
+            FolderSuggestion(word, documents.count { it.type != DocType.Font && nameHasKeyword(it.name, word) })
         }
         .sortedByDescending { it.matchCount }
         .take(limit)
@@ -128,6 +129,25 @@ fun suggestFolders(
 }
 
 private val WORD_SPLIT = Regex("""[^\p{L}\p{N}]+""")
+
+/** Words of a file name without its extension: "AP_QB unit-2.pdf" → [ap, qb, unit, 2] (as keys). */
+private fun nameWords(name: String): List<String> {
+    val base = if ('.' in name) name.substringBeforeLast('.') else name
+    return WORD_SPLIT.split(base).filter { it.isNotEmpty() }.map(::keywordKey)
+}
+
+/**
+ * True when [keyword] appears in [name] as whole word(s): "AP" matches "AP QB.pdf" and
+ * "notes_ap.pdf", but not "applied.pdf" or "app.apk" (the extension is ignored). A keyword with
+ * several words ("Unit 2") must appear as that sequence. Case and plural "s" don't matter.
+ */
+fun nameHasKeyword(name: String, keyword: String): Boolean {
+    val wanted = WORD_SPLIT.split(keyword.trim()).filter { it.isNotEmpty() }.map(::keywordKey)
+    if (wanted.isEmpty()) return false
+    val words = nameWords(name)
+    if (wanted.size > words.size) return false
+    return (0..words.size - wanted.size).any { start -> wanted.indices.all { words[start + it] == wanted[it] } }
+}
 
 private val STOP_WORDS = setOf(
     "the", "and", "for", "of", "to", "in", "on", "a", "an", "is", "by", "with", "at", "from", "or",
