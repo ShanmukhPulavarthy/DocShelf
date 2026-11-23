@@ -63,6 +63,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.withTimeoutOrNull
+import com.docshelf.app.domain.DragSelect
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -119,8 +123,9 @@ class DocumentListController(
     val onAction: (Document, DocumentAction) -> Unit,
     val onSwipe: (Document, SwipeAction) -> Unit,
     val onSwipeThreshold: () -> Unit,
-    /** Two-finger drag select replaces the whole selection with this set. */
+    /** Drag select replaces the whole selection with this set. */
     val onSetSelection: (Set<Long>) -> Unit = {},
+    val dragSelect: DragSelect = DragSelect.Both,
     /** Settings → PDF thumbnails: first page on PDF cards. */
     val pdfThumbnails: Boolean = false,
     val pdfThumbnail: suspend (Document) -> android.graphics.Bitmap? = { null },
@@ -545,8 +550,11 @@ fun SelectionBar(
     onRename: (() -> Unit)?,
     onShare: () -> Unit,
     onDelete: () -> Unit,
+    /** Copy the files to a folder picked in Android's file picker. */
+    onCopy: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var more by remember { mutableStateOf(false) }
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -570,9 +578,6 @@ fun SelectionBar(
                 autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.titleMedium.fontSize),
                 modifier = Modifier.weight(1f).padding(start = 2.dp),
             )
-            IconButton(onClick = onSelectAll, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_select_all), contentDescription = "Select all")
-            }
             IconButton(onClick = onStar, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(
                     painterResource(if (allStarred) R.drawable.ic_star else R.drawable.ic_star_border),
@@ -583,16 +588,36 @@ fun SelectionBar(
             IconButton(onClick = onAddToFolder, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_create_new_folder), contentDescription = "Add to folder")
             }
-            if (onRename != null) {
-                IconButton(onClick = onRename, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
-                    Icon(painterResource(R.drawable.ic_edit), contentDescription = "Rename")
-                }
-            }
             IconButton(onClick = onShare, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_share), contentDescription = "Share")
             }
             IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete")
+            }
+            // Less frequent actions, so the bar fits on every phone.
+            Box {
+                IconButton(onClick = { more = true }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
+                    Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More actions")
+                }
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }, shape = RoundedCornerShape(20.dp)) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Select all") },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_select_all), null) },
+                        onClick = { more = false; onSelectAll() },
+                    )
+                    if (onRename != null) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(if (count > 1) "Rename one by one" else "Rename") },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null) },
+                            onClick = { more = false; onRename() },
+                        )
+                    }
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Copy to…") },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_copy), null) },
+                        onClick = { more = false; onCopy() },
+                    )
+                }
             }
         }
     }
@@ -618,61 +643,122 @@ fun ClashCard(document: Document, c: DocumentListController, onAction: (Document
 }
 
 /**
- * iOS-style multi-select: put two fingers on a file and slide up or down; every file between
- * the first and the one under your fingers gets selected (on top of what was selected before).
- * Only reacts to two fingers, so one-finger scrolling, swipes and press-and-hold are untouched.
- * Near the top or bottom edge the list scrolls along.
+ * Select many files in one go (Settings → Select many files):
+ * - Hold and drag: press and hold a file, then slide up or down without lifting your finger.
+ * - Two fingers: put two fingers on a file and slide.
+ * Every file between the first one and the one under your finger is selected; if the first file
+ * was already selected, the range is unselected instead. Near the top or bottom edge the list
+ * keeps scrolling (even while the finger is still). One-finger scrolling and swipes are untouched.
  */
-fun Modifier.twoFingerSelect(
+@Composable
+fun Modifier.dragSelect(
+    mode: DragSelect,
     listState: LazyListState,
     ids: () -> List<Long>,
     c: () -> DocumentListController,
-): Modifier = pointerInput(listState) {
-    val edge = 64.dp.toPx()
-    val step = 18.dp.toPx()
-    awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        // Wait for a second finger; give up once all fingers lift or one finger starts scrolling.
-        var event = awaitPointerEvent(PointerEventPass.Initial)
-        while (event.changes.count { it.pressed } < 2) {
-            if (event.changes.none { it.pressed }) return@awaitEachGesture
-            if (event.changes.any { it.isConsumed }) return@awaitEachGesture
-            event = awaitPointerEvent(PointerEventPass.Initial)
-        }
-        fun centroidY(e: androidx.compose.ui.input.pointer.PointerEvent): Float {
-            val down = e.changes.filter { it.pressed }
-            return if (down.isEmpty()) -1f else down.sumOf { it.position.y.toDouble() }.toFloat() / down.size
-        }
-        fun idAt(y: Float): Long? = listState.layoutInfo.visibleItemsInfo
-            .firstOrNull { y >= it.offset && y < it.offset + it.size }?.key as? Long
-        val all = ids()
-        val anchor = idAt(centroidY(event)) ?: return@awaitEachGesture
-        val base = c().selectedIds
-        var lastY = centroidY(event)
-        fun apply(y: Float) {
-            val here = idAt(y) ?: return
-            val a = all.indexOf(anchor)
-            val b = all.indexOf(here)
-            if (a < 0 || b < 0) return
-            c().onSetSelection(base + all.subList(minOf(a, b), maxOf(a, b) + 1))
-        }
-        apply(lastY)
-        event.changes.forEach { it.consume() }
+): Modifier {
+    if (mode == DragSelect.Off) return this
+    // Shared between the gesture and the auto-scroll loop.
+    val drag = remember { DragSelectState() }
+    LaunchedEffect(listState) {
         while (true) {
-            event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.changes.count { it.pressed } < 1) break
-            event.changes.forEach { it.consume() } // the list doesn't scroll under the fingers
-            val y = centroidY(event)
-            if (y >= 0f) lastY = y
-            // Edge auto-scroll, so long lists can be selected in one go.
-            val height = size.height
-            val scroll = when {
-                lastY < edge -> -step
-                lastY > height - edge -> step
-                else -> 0f
+            withFrameNanos { }
+            if (drag.speed != 0f) {
+                listState.dispatchRawDelta(drag.speed)
+                drag.update?.invoke()
             }
-            if (scroll != 0f) listState.dispatchRawDelta(scroll)
-            apply(lastY)
         }
     }
+    val hold = mode == DragSelect.Both || mode == DragSelect.HoldAndDrag
+    val twoFingers = mode == DragSelect.Both || mode == DragSelect.TwoFingers
+    return pointerInput(mode, listState) {
+        val edge = 72.dp.toPx()
+        val maxSpeed = 22.dp.toPx()
+        val slop = viewConfiguration.touchSlop
+        fun idAt(y: Float): Long? = listState.layoutInfo.visibleItemsInfo
+            .firstOrNull { y >= it.offset && y < it.offset + it.size }?.key as? Long
+        fun avgY(e: PointerEvent): Float? {
+            val down = e.changes.filter { it.pressed }
+            return if (down.isEmpty()) null else down.map { it.position.y }.average().toFloat()
+        }
+        awaitEachGesture {
+            val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val base = c().selectedIds
+            var started = false
+            var startY = first.position.y
+            // Phase 1: decide whether this gesture is a drag-select.
+            val deadline = first.uptimeMillis + viewConfiguration.longPressTimeoutMillis
+            var held = false
+            while (!started) {
+                val event = if (hold && !held) {
+                    withTimeoutOrNull(deadline - first.uptimeMillis) { awaitPointerEvent(PointerEventPass.Initial) }
+                } else {
+                    awaitPointerEvent(PointerEventPass.Initial)
+                }
+                if (event == null) { // finger stayed down without moving: it's a hold
+                    held = true
+                    continue
+                }
+                if (event.changes.none { it.pressed }) return@awaitEachGesture
+                val pressed = event.changes.count { it.pressed }
+                if (twoFingers && pressed >= 2) {
+                    started = true
+                    startY = avgY(event) ?: startY
+                } else if (pressed == 1) {
+                    val ch = event.changes.first { it.id == first.id || it.pressed }
+                    val moved = kotlin.math.abs(ch.position.y - first.position.y) > slop ||
+                        kotlin.math.abs(ch.position.x - first.position.x) > slop
+                    if (moved && held) {
+                        started = true // hold, then slide
+                        c().onMenuDismiss()
+                    } else if (moved && !held) {
+                        if (!twoFingers) return@awaitEachGesture // ordinary scroll or swipe
+                        // Keep watching briefly: the second finger often lands a moment later.
+                        if (event.changes.any { it.isConsumed }) return@awaitEachGesture
+                    }
+                }
+                if (started) event.changes.forEach { it.consume() }
+            }
+            val all = ids()
+            val anchor = idAt(startY) ?: return@awaitEachGesture
+            val unselect = anchor in base
+            var y = startY
+            var lastHere: Long? = null
+            fun apply() {
+                val here = idAt(y) ?: return
+                if (here == lastHere) return
+                lastHere = here
+                val a = all.indexOf(anchor)
+                val b = all.indexOf(here)
+                if (a < 0 || b < 0) return
+                val range = all.subList(minOf(a, b), maxOf(a, b) + 1)
+                c().onSetSelection(if (unselect) base - range.toSet() else base + range)
+            }
+            drag.update = { lastHere = null; apply() }
+            apply()
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val now = avgY(event) ?: break
+                    event.changes.forEach { it.consume() } // the list doesn't scroll under the finger
+                    y = now
+                    val h = size.height
+                    drag.speed = when {
+                        y < edge -> -maxSpeed * ((edge - y) / edge).coerceIn(0f, 1f)
+                        y > h - edge -> maxSpeed * ((y - (h - edge)) / edge).coerceIn(0f, 1f)
+                        else -> 0f
+                    }
+                    apply()
+                }
+            } finally {
+                drag.speed = 0f
+                drag.update = null
+            }
+        }
+    }
+}
+
+private class DragSelectState {
+    @Volatile var speed = 0f
+    @Volatile var update: (() -> Unit)? = null
 }

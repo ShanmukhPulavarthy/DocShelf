@@ -276,6 +276,7 @@ fun HomeScreen(
         onSwipeThreshold = viewModel::onSwipeThreshold,
         onSetSelection = viewModel::setSelection,
         pdfThumbnails = appSettings.pdfThumbnails,
+        dragSelect = appSettings.dragSelect,
         pdfThumbnail = { doc -> docShelf.pdfPages.thumbnail(doc, thumbPx) },
         onPreview = { doc ->
             viewModel.onLongPress()
@@ -283,6 +284,24 @@ fun HomeScreen(
         },
     )
 
+    // "Copy to…": Android's folder picker, then copy the selected files there.
+    var copying by remember { mutableStateOf<List<Document>>(emptyList()) }
+    val copyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        val docs = copying
+        copying = emptyList()
+        if (tree == null || docs.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val n = com.docshelf.app.data.copyToTree(context.contentResolver, tree, docs)
+            viewModel.clearSelection()
+            snackbarHost.showSnackbar(
+                when {
+                    n == docs.size -> if (n == 1) "Copied “${docs[0].name}”" else "Copied $n files"
+                    n == 0 -> "Couldn't copy to that folder"
+                    else -> "Copied $n of ${docs.size} files"
+                },
+            )
+        }
+    }
     val selectionBar: @Composable () -> Unit = {
         val selectedDocs = state.selectedIds
         SelectionBar(
@@ -308,6 +327,11 @@ fun HomeScreen(
             onDelete = {
                 viewModel.onMenuAction()
                 deleteFor = viewModel.selectedDocuments().takeIf { it.isNotEmpty() }
+            },
+            onCopy = {
+                viewModel.onMenuAction()
+                copying = viewModel.selectedDocuments()
+                if (copying.isNotEmpty()) runCatching { copyLauncher.launch(null) }
             },
         )
     }
@@ -345,6 +369,7 @@ fun HomeScreen(
             ShakeAction.Share -> showResult(context.shareDocuments(docs), docs[0])
             ShakeAction.Star -> viewModel.starSelected()
             ShakeAction.AddToFolder -> addToFolderFor = docs
+            ShakeAction.Rename -> startRename(docs)
             ShakeAction.ClearSelection -> viewModel.clearSelection()
         }
     }
@@ -836,7 +861,7 @@ private fun DocumentList(
     }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().twoFingerSelect(listState, { currentDocs.map { it.id } }, { currentController }),
+        modifier = Modifier.fillMaxSize().dragSelect(currentController.dragSelect, listState, { currentDocs.map { it.id } }, { currentController }),
         // Extra bottom space so the "+" button never covers the last card.
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),

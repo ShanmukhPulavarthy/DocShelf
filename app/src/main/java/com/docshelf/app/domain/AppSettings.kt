@@ -43,7 +43,20 @@ enum class ShakeAction(val label: String) {
     Share("Share"),
     Star("Star / unstar"),
     AddToFolder("Add to folder"),
+    Rename("Rename"),
     ClearSelection("Clear selection"),
+}
+
+/**
+ * Selecting many files in one go. Starting on a file that is already selected unselects instead.
+ * - Hold and drag: press and hold a file, then slide without lifting your finger.
+ * - Two fingers: put two fingers on a file and slide.
+ */
+enum class DragSelect(val label: String) {
+    Both("Hold and drag, or two fingers"),
+    HoldAndDrag("Hold and drag"),
+    TwoFingers("Two fingers"),
+    Off("Off"),
 }
 
 /** Actions offered for normal documents (Install is APK-only). */
@@ -92,4 +105,5 @@ data class AppSettings(
     val searchOnStart: Boolean = false,
     /** Show the first page of PDFs on their cards instead of the type icon. */
     val pdfThumbnails: Boolean = false,
+    val dragSelect: DragSelect = DragSelect.Both,
 )

@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -85,7 +87,26 @@ fun PdfPreviewDialog(
                                 .fillMaxWidth()
                                 .heightIn(min = 200.dp, max = 520.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White),
+                                .background(Color.White)
+                                // Swipe the page sideways to turn it.
+                                .pointerInput(count) {
+                                    var total = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { total = 0f },
+                                        onHorizontalDrag = { change, amount ->
+                                            change.consume()
+                                            total += amount
+                                        },
+                                        onDragEnd = {
+                                            val threshold = 56.dp.toPx()
+                                            if (total < -threshold && count > 0 && index < count - 1) {
+                                                onPageTurn(); index++
+                                            } else if (total > threshold && index > 0) {
+                                                onPageTurn(); index--
+                                            }
+                                        },
+                                    )
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { p ->

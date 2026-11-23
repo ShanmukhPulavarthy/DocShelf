@@ -92,6 +92,11 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setPdfThumbnails(on) }
     }
 
+    fun setDragSelect(mode: com.docshelf.app.domain.DragSelect) {
+        haptics.menuAction()
+        viewModelScope.launch { repository.setDragSelect(mode) }
+    }
+
     fun setShakeAction(action: ShakeAction) {
         haptics.themeSelect()
         viewModelScope.launch { repository.setShakeAction(action) }

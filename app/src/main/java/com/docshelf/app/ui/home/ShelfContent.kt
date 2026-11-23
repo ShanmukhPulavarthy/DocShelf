@@ -670,7 +670,7 @@ fun FolderDetail(
             SortButtonGroup(sort = sort, onSelect = onSort)
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxWidth().weight(1f).twoFingerSelect(listState, { currentShown.map { it.id } }, { currentController }),
+                modifier = Modifier.fillMaxWidth().weight(1f).dragSelect(currentController.dragSelect, listState, { currentShown.map { it.id } }, { currentController }),
                 // Room at the bottom for the floating selection bar.
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

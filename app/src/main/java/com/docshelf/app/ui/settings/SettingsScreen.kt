@@ -192,6 +192,8 @@ fun SettingsScreen(
                     onChange = viewModel::setApkSwipe,
                 )
             }
+            item { SectionHeader("Select many files") }
+            item { DragSelectSetting(settings.dragSelect, viewModel::onMenuOpen, viewModel::setDragSelect) }
             item { SectionHeader("Shake") }
             item {
                 ShakeSetting(settings.shakeAction, viewModel::onMenuOpen, viewModel::setShakeAction)
@@ -900,6 +902,51 @@ private fun ShakeSetting(value: ShakeAction, onOpen: () -> Unit, onSelect: (Shak
                         onClick = {
                             open = false
                             if (action != value) onSelect(action)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DragSelectSetting(value: com.docshelf.app.domain.DragSelect, onOpen: () -> Unit, onSelect: (com.docshelf.app.domain.DragSelect) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Box {
+            ListItem(
+                headlineContent = { Text("Drag to select", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = {
+                    Text(
+                        "${value.label}. Slide over the files you want without lifting your finger. " +
+                            "Start on a file that's already selected to unselect instead.",
+                    )
+                },
+                leadingContent = { Icon(painterResource(R.drawable.ic_select_all), contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.clickable {
+                    onOpen()
+                    open = true
+                },
+            )
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                offset = DpOffset(56.dp, 0.dp),
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                com.docshelf.app.domain.DragSelect.entries.forEach { mode ->
+                    DropdownMenuItem(
+                        text = { Text(mode.label) },
+                        trailingIcon = if (mode == value) {
+                            { Icon(painterResource(R.drawable.ic_check), contentDescription = "Current") }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            open = false
+                            if (mode != value) onSelect(mode)
                         },
                     )
                 }
