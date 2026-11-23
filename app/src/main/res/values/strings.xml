@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">DocShelf</string>
+    <string name="widget_description">Your recent, starred or folder files, one tap away.</string>
 </resources>

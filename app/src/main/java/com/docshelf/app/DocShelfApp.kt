@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -74,6 +75,11 @@ class DocShelfApp : Application() {
             .map { d -> d.folders.filter { it.pinIcon != null } }
             .distinctUntilChanged()
             .onEach { com.docshelf.app.data.Shortcuts.publish(this, it) }
+            .launchIn(appScope)
+        // Widgets follow stars, opens and folders (debounced: a burst of changes = one reload).
+        shelf.data
+            .debounce(800)
+            .onEach { com.docshelf.app.widget.DocShelfWidget.refreshAll(this) }
             .launchIn(appScope)
         val initial = runBlocking { settingsRepository.current() }
         settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, initial)

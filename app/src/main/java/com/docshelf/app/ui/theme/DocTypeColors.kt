@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import com.docshelf.app.R
 import com.docshelf.app.domain.DocTab
 import com.docshelf.app.domain.DocType
@@ -56,6 +57,21 @@ private val StarredPalette = Palette(
 @Composable
 fun tabColors(tab: DocTab): DocColors =
     if (tab == DocTab.Starred) paletteColors(StarredPalette) else docColors(tab.type)
+
+/** Type colours outside Compose (home-screen widget): ARGB ints for (accent, container). */
+fun staticDocColors(type: DocType, dark: Boolean): Pair<Int, Int> {
+    val palette = when (type) {
+        DocType.Pdf -> PdfPalette
+        DocType.Word -> WordPalette
+        DocType.PowerPoint -> PowerPointPalette
+        DocType.Excel -> ExcelPalette
+        DocType.Text -> TextPalette
+        DocType.Font -> FontPalette
+        DocType.Apk -> ApkPalette
+    }
+    val c = if (dark) palette.dark else palette.light
+    return c.accent.toArgb() to c.container.toArgb()
+}
 
 /** Accent colours per type (PDF red, Word blue, PowerPoint orange, Excel green, Text gray, Fonts teal). */
 @Composable

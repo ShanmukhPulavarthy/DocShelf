@@ -61,6 +61,28 @@
             </intent-filter>
         </activity>
 
+        <!-- Home-screen widget (plain RemoteViews). -->
+        <receiver android:name=".widget.DocShelfWidget" android:exported="false" android:label="DocShelf">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/docshelf_widget" />
+        </receiver>
+        <service
+            android:name=".widget.WidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.DocShelf.Share">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- App icon styles: one launcher entry per style; Settings → App icon enables exactly one
              (AppIconManager). "Theme" (transparent background) is on by default. -->
         <activity-alias

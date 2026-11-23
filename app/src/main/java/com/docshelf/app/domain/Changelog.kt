@@ -12,6 +12,20 @@ data class Release(val version: String, val date: String, val changes: List<Chan
 /** Newest first; the first entry is the current version. Add one for every new APK (CLAUDE.md). */
 val Changelog: List<Release> = listOf(
     Release(
+        "3.0", "November 2026",
+        listOf(
+            Change("Home-screen widget", "Your recent files, starred files or any folder on your home screen, in your wallpaper's colours. Tap a file to open it.", R.drawable.ic_doc_all),
+            Change("Folders in the top bar", "Pin any folder as a tab next to your document types, with a symbol of your choice: book, flask, atom, circuit and more.", R.drawable.ic_pin_cap),
+            Change("Select with a slide", "Press and hold a file, then slide over the others to select them all in one go. Two fingers work too, and starting on a selected file unselects.", R.drawable.ic_select_all),
+            Change("Quick look", "Press and hold a PDF's icon to flip through its pages without leaving DocShelf. Turn on PDF thumbnails in Settings to see first pages on the cards.", R.drawable.ic_doc_pdf),
+            Change("Recent", "A new sort shows the files you opened last at the top, in every tab and inside folders.", R.drawable.ic_history),
+            Change("Save to DocShelf", "Share a document from any app and save it straight into a DocShelf folder.", R.drawable.ic_share),
+            Change("Shortcuts and copies", "Long-press the app icon for Search, Starred and pinned folders. Copy selected files anywhere with Copy to….", R.drawable.ic_copy),
+            Change("Better renaming", "When a name is taken, the other file appears with all its actions, so you can rename it instead. Shake can now rename too.", R.drawable.ic_edit),
+            Change("Polished everywhere", "File types sit under their icons, selection bars float in folders too, each tab keeps its scroll position, and the wording across Settings is clearer.", R.drawable.ic_star),
+        ),
+    ),
+    Release(
         "2.6", "November 2026",
         listOf(
             Change("Fast again", "Tapping, switching tabs, opening folders and selecting files are instant again: folders and suggestions are now only worked out when your files change, not on every tap.", R.drawable.ic_check),

@@ -55,6 +55,12 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra(com.docshelf.app.data.Shortcuts.EXTRA_TARGET)?.let { app.launchTarget.value = it }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Leaving DocShelf: home-screen widgets pick up new files and recent opens.
+        com.docshelf.app.widget.DocShelfWidget.refreshAll(this)
+    }
+
     override fun onResume() {
         super.onResume()
         // Home re-scans the files only when the app itself comes back, not after Settings.
