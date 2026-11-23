@@ -84,12 +84,19 @@ data class HomeUiState(
     /** Multi-select (Gmail style). Empty = not selecting. */
     val selectedIds: Set<Long> = emptySet(),
     val swipe: SwipePrefs = SwipePrefs(),
+    /** Folders pinned to the top bar (documents filtered by the search), in folder order. */
+    val pins: List<FolderEntry> = emptyList(),
+    /** The pinned folder whose tab is open (instead of [selectedTab]), or null. */
+    val selectedPin: String? = null,
 ) {
+    val selectedPinEntry: FolderEntry? get() = selectedPin?.let { id -> pins.firstOrNull { it.folder.id == id } }
+
     val isSelecting: Boolean get() = selectedIds.isNotEmpty()
 
     /** Documents visible right now (what "Select all" selects). */
     fun visibleDocuments(): List<Document> = when {
         openFolder != null -> openFolder.documents
+        selectedPinEntry != null -> selectedPinEntry!!.documents
         // Select all on Starred means the starred files, not "Frequently opened".
         selectedTab == DocTab.Starred -> starred
         selectedTab == DocTab.Folders -> emptyList()
@@ -136,6 +143,7 @@ class HomeViewModel(
 ) : ViewModel() {
 
     private val openFolderId = MutableStateFlow<String?>(null)
+    private val selectedPin = MutableStateFlow<String?>(null)
     private val selection = MutableStateFlow<Set<Long>>(emptySet())
     private val swipes = settings.map {
         Pair(
@@ -209,17 +217,23 @@ class HomeViewModel(
 
     val uiState: StateFlow<HomeUiState> =
         combine(
-            combine(library, refreshing, selectedTab, ::Triple),
+            combine(library, refreshing, combine(selectedTab, selectedPin, ::Pair), ::Triple),
             combine(debouncedQuery, sort, tabOrder, ::Triple),
             scrollToTop,
             combine(shelf.data, selection, swipes, ::Triple),
             openFolderId,
-        ) { (lib, isRefreshing, tab), (q, sortOption, order), scrollRequest, (shelfData, selected, swipe), folderId ->
+        ) { (lib, isRefreshing, tabs), (q, sortOption, order), scrollRequest, (shelfData, selected, swipe), folderId ->
             val all = lib.all
             val sorted = if (q.isEmpty()) all else all.filter { it.name.contains(q, ignoreCase = true) }
             val byId = lib.byId
             val folders = lib.folders
+            val tab = tabs.first
+            val pins = folders.filter { it.folder.pinIcon != null }.map { e ->
+                if (q.isEmpty()) e else e.copy(documents = e.documents.filter { it.name.contains(q, ignoreCase = true) })
+            }
             HomeUiState(
+                pins = pins,
+                selectedPin = tabs.second?.takeIf { id -> pins.any { it.folder.id == id } },
                 starred = sorted.filter { it.id in shelfData.starred },
                 starredIds = shelfData.starred,
                 frequent = shelfData.opens.entries
@@ -303,14 +317,32 @@ class HomeViewModel(
     fun selectTab(tab: DocTab) {
         haptics.tabSwitch()
         // The selection is kept: pick files in several tabs, then act on all of them together.
-        if (tab == selectedTab.value) scrollToTop.value++ else selectedTab.value = tab
+        if (tab == selectedTab.value && selectedPin.value == null) scrollToTop.value++ else {
+            selectedTab.value = tab
+            selectedPin.value = null
+        }
+    }
+
+    /** A pinned folder's tab. */
+    fun selectPin(id: String) {
+        haptics.tabSwitch()
+        if (selectedPin.value == id) scrollToTop.value++ else selectedPin.value = id
+    }
+
+    fun setPin(folder: Folder, icon: String?) {
+        haptics.confirm()
+        shelf.setPin(folder.id, icon)
+        if (icon == null && selectedPin.value == folder.id) selectedPin.value = null
     }
 
     /** Swipe across the middle of the list: next (+1) or previous (-1) tab in the user's order. */
     fun swipeTab(direction: Int) {
-        val order = settings.value.tabOrder
-        val next = order.getOrNull(order.indexOf(selectedTab.value) + direction) ?: return
-        selectTab(next)
+        val order: List<Any> = settings.value.tabOrder + uiState.value.pins.map { it.folder.id }
+        val current: Any = uiState.value.selectedPin ?: selectedTab.value
+        when (val next = order.getOrNull(order.indexOf(current) + direction) ?: return) {
+            is DocTab -> selectTab(next)
+            is String -> selectPin(next)
+        }
     }
 
     /** Tab drag: started (press-and-hold), passed another tab, dropped. */
@@ -493,6 +525,13 @@ class HomeViewModel(
     fun toggleSelected(document: Document) {
         haptics.tabSwitch()
         selection.value = selection.value.let { if (document.id in it) it - document.id else it + document.id }
+    }
+
+    /** Two-finger drag select: the selection becomes [ids]; a tick each time it grows or shrinks. */
+    fun setSelection(ids: Set<Long>) {
+        if (ids == selection.value) return
+        haptics.tabSwitch()
+        selection.value = ids
     }
 
     fun selectAll(documents: List<Document>) {

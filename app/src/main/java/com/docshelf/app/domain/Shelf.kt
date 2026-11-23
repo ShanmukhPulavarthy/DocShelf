@@ -13,6 +13,8 @@ data class Folder(
     val keywords: List<String> = emptyList(),
     val docIds: Set<Long> = emptySet(),
     val createdMillis: Long = System.currentTimeMillis(),
+    /** Symbol key when the folder is pinned as a tab in the top bar; null = not pinned. */
+    val pinIcon: String? = null,
 ) {
     val isSmart: Boolean get() = keywords.isNotEmpty()
 

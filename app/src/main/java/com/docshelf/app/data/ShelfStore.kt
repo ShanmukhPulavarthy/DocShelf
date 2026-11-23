@@ -40,6 +40,11 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
     }
 
     /** New folder order from a drag in the Folders tab. Unknown ids are ignored. */
+    /** Pins the folder to the top bar with [icon], or unpins it (null). */
+    fun setPin(id: String, icon: String?) = change { d ->
+        d.copy(folders = d.folders.map { if (it.id == id) it.copy(pinIcon = icon) else it })
+    }
+
     fun reorderFolders(orderedIds: List<String>) = change { d ->
         val byId = d.folders.associateBy { it.id }
         val moved = orderedIds.mapNotNull { byId[it] }
@@ -93,6 +98,7 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
                 keywords = f.optJSONArray("keywords").strings(),
                 docIds = f.optJSONArray("docIds").longs().toSet(),
                 createdMillis = f.optLong("created"),
+                pinIcon = f.optString("pin").ifEmpty { null },
             )
         }
         val opens = json.optJSONArray("opens").objects().associate {
@@ -117,6 +123,7 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
                         .put("keywords", JSONArray(f.keywords))
                         .put("docIds", JSONArray(f.docIds.toList()))
                         .put("created", f.createdMillis)
+                        .apply { f.pinIcon?.let { put("pin", it) } }
                 },
             ),
         )

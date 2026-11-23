@@ -185,6 +185,7 @@ fun FoldersContent(
     onOpenFolder: (Folder) -> Unit,
     /** Folder menu (press and hold without moving): Edit / Delete. */
     onEditFolder: (Folder) -> Unit,
+    onPinFolder: (Folder) -> Unit,
     onDeleteFolder: (Folder) -> Unit,
     onMenuAction: () -> Unit,
     onApprove: (FolderSuggestion) -> Unit,
@@ -383,6 +384,15 @@ fun FoldersContent(
                 },
             )
             DropdownMenuItem(
+                text = { Text(if (folder.pinIcon == null) "Pin to top bar" else "Pinned tab…") },
+                leadingIcon = { Icon(painterResource(pinIconRes(folder.pinIcon)), null) },
+                onClick = {
+                    menu = null
+                    onMenuAction()
+                    onPinFolder(folder)
+                },
+            )
+            DropdownMenuItem(
                 text = { Text("Delete folder", color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) },
                 onClick = {
@@ -527,6 +537,7 @@ fun FolderDetail(
     controller: DocumentListController,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onPin: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     /** Haptic tick for the type tabs. */
@@ -550,6 +561,8 @@ fun FolderDetail(
             .filter { typeTab == DocTab.All || it.type == typeTab.type }
             .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
     }
+    val currentShown by rememberUpdatedState(shown)
+    val currentController by rememberUpdatedState(controller)
     val focusManager = LocalFocusManager.current
     BackHandler(enabled = query.isNotEmpty()) {
         query = ""
@@ -605,6 +618,14 @@ fun FolderDetail(
                             },
                         )
                         DropdownMenuItem(
+                            text = { Text(if (folder.pinIcon == null) "Pin to top bar" else "Pinned tab…") },
+                            leadingIcon = { Icon(painterResource(pinIconRes(folder.pinIcon)), null) },
+                            onClick = {
+                                menu = false
+                                onPin()
+                            },
+                        )
+                        DropdownMenuItem(
                             text = { Text("Delete folder") },
                             leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null) },
                             onClick = {
@@ -645,7 +666,7 @@ fun FolderDetail(
             }
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f).twoFingerSelect(listState, { currentShown.map { it.id } }, { currentController }),
                 // Room at the bottom for the floating selection bar.
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

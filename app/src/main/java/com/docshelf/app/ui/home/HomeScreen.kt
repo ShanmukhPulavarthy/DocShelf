@@ -140,6 +140,7 @@ fun HomeScreen(
     var addToFolderFor by remember { mutableStateOf<List<Document>?>(null) }
     var folderForm by remember { mutableStateOf<FolderForm?>(null) }
     var deleteFolderFor by remember { mutableStateOf<Folder?>(null) }
+    var pinFolderFor by remember { mutableStateOf<Folder?>(null) }
 
     // The "+" button shrinks to an icon while scrolling down and grows back when scrolling up.
     // Scrolling the list by hand also puts the keyboard away.
@@ -243,6 +244,7 @@ fun HomeScreen(
         onAction = ::onAction,
         onSwipe = ::onSwipe,
         onSwipeThreshold = viewModel::onSwipeThreshold,
+        onSetSelection = viewModel::setSelection,
     )
 
     val selectionBar: @Composable () -> Unit = {
@@ -381,8 +383,11 @@ fun HomeScreen(
                             onDragStart = viewModel::onTabDragStart,
                             onDragSwap = viewModel::onTabDragSwap,
                             onDrop = viewModel::onTabDrop,
+                            pins = state.pins.map { PinTab(it.folder.id, it.folder.name, pinIconRes(it.folder.pinIcon), it.documents.size) },
+                            selectedPin = state.selectedPin,
+                            onSelectPin = viewModel::selectPin,
                         )
-                        if (state.selectedTab != DocTab.Folders) {
+                        if (state.selectedTab != DocTab.Folders || state.selectedPin != null) {
                             SortButtonGroup(sort = state.sort, onSelect = viewModel::selectSort)
                         }
                     } else {
@@ -406,6 +411,7 @@ fun HomeScreen(
                     onRefreshThreshold = viewModel::onRefreshThresholdReached,
                     onOpenFolder = viewModel::openFolder,
                     onEditFolder = { folderForm = FolderForm.Edit(it) },
+                    onPinFolder = { pinFolderFor = it },
                     onDeleteFolder = { deleteFolderFor = it },
                     onApproveSuggestion = viewModel::approveSuggestion,
                     onDismissSuggestion = viewModel::dismissSuggestion,
@@ -449,6 +455,7 @@ fun HomeScreen(
                         onBack = viewModel::closeFolder,
                         onEdit = { folderForm = FolderForm.Edit(entry.folder) },
                         onDelete = { deleteFolderFor = entry.folder },
+                        onPin = { pinFolderFor = entry.folder },
                                                 onTabTap = viewModel::onSwipeThreshold,
                     )
                     SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
@@ -497,6 +504,20 @@ fun HomeScreen(
                 }
             },
             onDismiss = { folderForm = null },
+        )
+    }
+    pinFolderFor?.let { folder ->
+        PinFolderDialog(
+            folder = folder,
+            onPin = { icon ->
+                pinFolderFor = null
+                viewModel.setPin(folder, icon)
+            },
+            onUnpin = {
+                pinFolderFor = null
+                viewModel.setPin(folder, null)
+            },
+            onDismiss = { pinFolderFor = null },
         )
     }
     deleteFolderFor?.let { folder ->
@@ -610,6 +631,7 @@ private fun TabContent(
     onRefreshThreshold: () -> Unit,
     onOpenFolder: (Folder) -> Unit,
     onEditFolder: (Folder) -> Unit,
+    onPinFolder: (Folder) -> Unit,
     onDeleteFolder: (Folder) -> Unit,
     onApproveSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
     onDismissSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
@@ -655,7 +677,7 @@ private fun TabContent(
     }
     // One scroll state per tab, kept while the home screen lives: coming back to a tab
     // returns to where you left it instead of the top.
-    val listStates = remember { HashMap<DocTab, LazyListState>() }
+    val listStates = remember { HashMap<Any, LazyListState>() }
     val gridState = rememberLazyGridState()
     val pullState = rememberPullToRefreshState()
     val motion = MaterialTheme.motionScheme
@@ -683,10 +705,10 @@ private fun TabContent(
         },
     ) {
         AnimatedContent(
-            targetState = state.selectedTab,
+            targetState = state.selectedPin ?: state.selectedTab,
             modifier = tabSwipeModifier,
             transitionSpec = {
-                val order = state.tabOrder
+                val order: List<Any> = state.tabOrder + state.pins.map { it.folder.id }
                 val direction = if (order.indexOf(targetState) > order.indexOf(initialState)) 1 else -1
                 // Short and light: the new tab is usable right away.
                 (slideInHorizontally(motion.fastSpatialSpec()) { direction * it / 6 } + fadeIn(motion.fastEffectsSpec()))
@@ -695,7 +717,14 @@ private fun TabContent(
                     )
             },
             label = "tabContent",
-        ) { tab ->
+        ) { target ->
+            if (target is String) {
+                // A pinned folder: its files, listed like a type tab.
+                val entry = state.pins.firstOrNull { it.folder.id == target }
+                DocumentList(state, null, entry?.documents.orEmpty(), target == state.selectedPin, controller, bottomPadding, listStates.getOrPut(target) { LazyListState() })
+                return@AnimatedContent
+            }
+            val tab = target as DocTab
             when (tab) {
                 DocTab.Starred -> {
                     val listState = listStates.getOrPut(tab) { LazyListState() }
@@ -714,6 +743,7 @@ private fun TabContent(
                         bottomPadding = bottomPadding,
                         onOpenFolder = onOpenFolder,
                         onEditFolder = onEditFolder,
+                        onPinFolder = onPinFolder,
                         onDeleteFolder = onDeleteFolder,
                         onMenuAction = onMenuAction,
                         onApprove = onApproveSuggestion,
@@ -723,7 +753,7 @@ private fun TabContent(
                         onReorder = onReorderFolders,
                     )
                 }
-                else -> DocumentList(state, tab, controller, bottomPadding, listStates.getOrPut(tab) { LazyListState() })
+                else -> DocumentList(state, tab, state.documentsFor(tab), tab == state.selectedTab && state.selectedPin == null, controller, bottomPadding, listStates.getOrPut(tab) { LazyListState() })
             }
         }
     }
@@ -732,12 +762,16 @@ private fun TabContent(
 @Composable
 private fun DocumentList(
     state: HomeUiState,
-    tab: DocTab,
+    /** Null for a pinned folder. */
+    tab: DocTab?,
+    documents: List<Document>,
+    isCurrent: Boolean,
     controller: DocumentListController,
     bottomPadding: Dp,
     listState: LazyListState,
 ) {
-    val documents = state.documentsFor(tab)
+    val currentDocs by rememberUpdatedState(documents)
+    val currentController by rememberUpdatedState(controller)
     // After a sort change, bring the new first item into view (cards animate into place).
     var lastSort by remember { mutableStateOf(state.sort) }
     LaunchedEffect(state.sort) {
@@ -748,18 +782,28 @@ private fun DocumentList(
     }
     // Tapping the open tab again scrolls back to the top.
     LaunchedEffect(state.scrollToTopRequest) {
-        if (state.scrollToTopRequest > 0 && tab == state.selectedTab) listState.animateScrollToItem(0)
+        if (state.scrollToTopRequest > 0 && isCurrent) listState.animateScrollToItem(0)
     }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().twoFingerSelect(listState, { currentDocs.map { it.id } }, { currentController }),
         // Extra bottom space so the "+" button never covers the last card.
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (documents.isEmpty()) {
             item(key = "empty") {
-                TabEmptyState(tab, state.activeQuery, Modifier.fillParentMaxSize())
+                if (tab != null) {
+                    TabEmptyState(tab, state.activeQuery, Modifier.fillParentMaxSize())
+                } else {
+                    Column(Modifier.fillParentMaxSize(), verticalArrangement = Arrangement.Center) {
+                        EmptyState(
+                            icon = R.drawable.ic_folder,
+                            headline = if (state.activeQuery.isEmpty()) "This folder is empty" else "No results for “${state.activeQuery}”",
+                            supporting = "Files that belong in this folder will show up here.",
+                        )
+                    }
+                }
             }
         } else {
             items(documents, key = { it.id }) { document ->

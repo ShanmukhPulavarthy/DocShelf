@@ -174,12 +174,18 @@ fun DocTabRow(
     modifier: Modifier = Modifier,
     /** False in the cleaner and inside folders: same look, but tabs can't be dragged. */
     reorderable: Boolean = true,
+    /** Folders pinned to the top bar, shown after the type tabs. */
+    pins: List<PinTab> = emptyList(),
+    /** Id of the pinned tab that is open; it then wins over [selected]. */
+    selectedPin: String? = null,
+    onSelectPin: (String) -> Unit = {},
 ) {
     // Local copy while dragging; the saved order comes back through [order].
     var working by remember { mutableStateOf(order) }
     var dragging by remember { mutableStateOf<DocTab?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
-    val widths = remember { mutableStateMapOf<DocTab, Int>() }
+    val widths = remember { mutableStateMapOf<Any, Int>() }
+    val selKey: Any = selectedPin ?: selected
     val currentOrder by rememberUpdatedState(order)
     val currentOnDrop by rememberUpdatedState(onDrop)
     val currentOnSwap by rememberUpdatedState(onDragSwap)
@@ -251,18 +257,18 @@ fun DocTabRow(
     }
 
     val selectedIndex = working.indexOf(selected).coerceAtLeast(0)
-    val selectedAccent = tabColors(selected).accent
+    val selectedAccent = if (selectedPin != null) MaterialTheme.colorScheme.primary else tabColors(selected).accent
     val motion = MaterialTheme.motionScheme
     // Tab positions inside the scrolling row (for the indicator and "scroll into view").
-    val tabLeft = remember { mutableStateMapOf<DocTab, Int>() }
+    val tabLeft = remember { mutableStateMapOf<Any, Int>() }
     val pad = with(density) { 24.dp.toPx() }
     var firstPlacement by remember { mutableStateOf(true) }
     // Only scroll when the chosen tab is partly off-screen, and only briefly. (The Material tab row
     // always slid the chosen tab to the centre; taps during that ~0.5 s slide were swallowed.)
-    LaunchedEffect(selected, tabLeft[selected], rowWidth) {
+    LaunchedEffect(selKey, tabLeft[selKey], rowWidth) {
         if (dragging != null) return@LaunchedEffect
-        val x = tabLeft[selected] ?: return@LaunchedEffect
-        val w = widths[selected] ?: return@LaunchedEffect
+        val x = tabLeft[selKey] ?: return@LaunchedEffect
+        val w = widths[selKey] ?: return@LaunchedEffect
         if (rowWidth <= 0f) return@LaunchedEffect
         val start = scrollState.value
         val target = when {
@@ -275,8 +281,8 @@ fun DocTabRow(
         }
         firstPlacement = false
     }
-    val indicatorX by animateFloatAsState((tabLeft[selected] ?: 0).toFloat(), motion.fastSpatialSpec(), label = "indicatorX")
-    val indicatorW by animateFloatAsState((widths[selected] ?: 0).toFloat(), motion.fastSpatialSpec(), label = "indicatorW")
+    val indicatorX by animateFloatAsState((tabLeft[selKey] ?: 0).toFloat(), motion.fastSpatialSpec(), label = "indicatorX")
+    val indicatorW by animateFloatAsState((widths[selKey] ?: 0).toFloat(), motion.fastSpatialSpec(), label = "indicatorW")
     val inset = with(density) { 14.dp.toPx() }
     Box(
         modifier = modifier
@@ -291,7 +297,7 @@ fun DocTabRow(
         working.forEach { tab ->
             key(tab) {
                 val colors = tabColors(tab)
-                val isSelected = tab == selected
+                val isSelected = tab == selected && selectedPin == null
                 val isDragged = tab == dragging
                 val count = countFor(tab)
                 // A plain tween, not the bouncy spring: the spring overshot past 0 after a drop, so the
@@ -365,6 +371,36 @@ fun DocTabRow(
                             count = count,
                             container = if (isSelected) colors.accent else colors.container,
                             content = if (isSelected) MaterialTheme.colorScheme.surface else colors.onContainer,
+                        )
+                    }
+                }
+            }
+        }
+        pins.forEach { pin ->
+            key("pin-${pin.id}") {
+                val isSelected = pin.id == selectedPin
+                Tab(
+                    selected = isSelected,
+                    onClick = { onSelectPin(pin.id) },
+                    selectedContentColor = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .onSizeChanged { widths[pin.id] = it.width }
+                        .onGloballyPositioned { tabLeft[pin.id] = it.positionInParent().x.toInt() }
+                        .semantics { contentDescription = "${pin.title} folder, ${pin.count} files" },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(pin.icon), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(pin.title, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        Spacer(Modifier.width(6.dp))
+                        CountBadge(
+                            count = pin.count,
+                            container = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                            content = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                 }
@@ -484,3 +520,6 @@ private fun sortDescription(field: SortField, ascending: Boolean, active: Boolea
     }
     return if (active) "$name, ${sortLabel(field, ascending)}, tap to reverse" else name
 }
+
+/** A folder pinned to the tab bar. */
+data class PinTab(val id: String, val title: String, @androidx.annotation.DrawableRes val icon: Int, val count: Int)

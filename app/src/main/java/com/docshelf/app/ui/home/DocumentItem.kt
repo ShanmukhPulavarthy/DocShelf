@@ -63,6 +63,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -118,6 +119,8 @@ class DocumentListController(
     val onAction: (Document, DocumentAction) -> Unit,
     val onSwipe: (Document, SwipeAction) -> Unit,
     val onSwipeThreshold: () -> Unit,
+    /** Two-finger drag select replaces the whole selection with this set. */
+    val onSetSelection: (Set<Long>) -> Unit = {},
 ) {
     val isSelecting: Boolean get() = selectedIds.isNotEmpty()
 }
@@ -590,6 +593,66 @@ fun ClashCard(document: Document, c: DocumentListController, onAction: (Document
             }
             QuickIcon(R.drawable.ic_info, "File info") { onAction(document, DocumentAction.Info) }
             QuickIcon(R.drawable.ic_delete, "Delete", MaterialTheme.colorScheme.error) { onAction(document, DocumentAction.Delete) }
+        }
+    }
+}
+
+/**
+ * iOS-style multi-select: put two fingers on a file and slide up or down; every file between
+ * the first and the one under your fingers gets selected (on top of what was selected before).
+ * Only reacts to two fingers, so one-finger scrolling, swipes and press-and-hold are untouched.
+ * Near the top or bottom edge the list scrolls along.
+ */
+fun Modifier.twoFingerSelect(
+    listState: LazyListState,
+    ids: () -> List<Long>,
+    c: () -> DocumentListController,
+): Modifier = pointerInput(listState) {
+    val edge = 64.dp.toPx()
+    val step = 18.dp.toPx()
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        // Wait for a second finger; give up once all fingers lift or one finger starts scrolling.
+        var event = awaitPointerEvent(PointerEventPass.Initial)
+        while (event.changes.count { it.pressed } < 2) {
+            if (event.changes.none { it.pressed }) return@awaitEachGesture
+            if (event.changes.any { it.isConsumed }) return@awaitEachGesture
+            event = awaitPointerEvent(PointerEventPass.Initial)
+        }
+        fun centroidY(e: androidx.compose.ui.input.pointer.PointerEvent): Float {
+            val down = e.changes.filter { it.pressed }
+            return if (down.isEmpty()) -1f else down.sumOf { it.position.y.toDouble() }.toFloat() / down.size
+        }
+        fun idAt(y: Float): Long? = listState.layoutInfo.visibleItemsInfo
+            .firstOrNull { y >= it.offset && y < it.offset + it.size }?.key as? Long
+        val all = ids()
+        val anchor = idAt(centroidY(event)) ?: return@awaitEachGesture
+        val base = c().selectedIds
+        var lastY = centroidY(event)
+        fun apply(y: Float) {
+            val here = idAt(y) ?: return
+            val a = all.indexOf(anchor)
+            val b = all.indexOf(here)
+            if (a < 0 || b < 0) return
+            c().onSetSelection(base + all.subList(minOf(a, b), maxOf(a, b) + 1))
+        }
+        apply(lastY)
+        event.changes.forEach { it.consume() }
+        while (true) {
+            event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.count { it.pressed } < 1) break
+            event.changes.forEach { it.consume() } // the list doesn't scroll under the fingers
+            val y = centroidY(event)
+            if (y >= 0f) lastY = y
+            // Edge auto-scroll, so long lists can be selected in one go.
+            val height = size.height
+            val scroll = when {
+                lastY < edge -> -step
+                lastY > height - edge -> step
+                else -> 0f
+            }
+            if (scroll != 0f) listState.dispatchRawDelta(scroll)
+            apply(lastY)
         }
     }
 }
