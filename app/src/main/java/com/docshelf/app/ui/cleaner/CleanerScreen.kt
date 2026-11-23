@@ -299,7 +299,7 @@ fun CleanerScreen(
             }
             is CleanerState.Done -> if (s.groups.isEmpty()) {
                 Column(Modifier.fillMaxSize().padding(padding), verticalArrangement = Arrangement.Center) {
-                    EmptyState(icon = R.drawable.ic_check, headline = "No duplicates", supporting = "Every document on this phone is unique.")
+                    EmptyState(icon = R.drawable.ic_check, headline = "No duplicates", supporting = "Every document on this phone is one of a kind.")
                 }
             } else {
                 // One page per type, like the home screen tabs, plus All Docs at the end.
@@ -367,7 +367,7 @@ fun CleanerScreen(
             onDismissRequest = { confirm = false },
             icon = { Icon(painterResource(R.drawable.ic_delete), null) },
             title = { Text("Move ${markedDocs.size} files to the trash?") },
-            text = { Text("You can restore them for 30 days from Settings → Recently deleted.") },
+            text = { Text("You can restore them from Settings → Recently deleted for 30 days.") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -402,7 +402,7 @@ private fun GroupCard(
                 if (exact) {
                     "Identical · ${group.documents.size} copies · ${Formatter.formatShortFileSize(context, group.documents.first().sizeBytes)} each"
                 } else {
-                    "Similar names · content differs, check before deleting"
+                    "Similar names · different content, so check before deleting"
                 },
                 style = MaterialTheme.typography.titleSmall,
                 color = if (exact) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,

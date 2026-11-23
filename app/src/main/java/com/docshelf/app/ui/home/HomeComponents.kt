@@ -294,7 +294,9 @@ fun DocTabRow(
                 val isSelected = tab == selected
                 val isDragged = tab == dragging
                 val count = countFor(tab)
-                val lift by animateFloatAsState(if (isDragged) 1f else 0f, motion.fastSpatialSpec(), label = "tabLift")
+                // A plain tween, not the bouncy spring: the spring overshot past 0 after a drop, so the
+                // shadow (visible in light mode) wobbled on for a second or two.
+                val lift by animateFloatAsState(if (isDragged) 1f else 0f, tween(150), label = "tabLift")
                 val liftColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 Tab(
                     selected = isSelected,
@@ -312,11 +314,11 @@ fun DocTabRow(
                             translationX = if (isDragged) dragOffset else 0f
                             scaleX = 1f + 0.08f * lift
                             scaleY = 1f + 0.08f * lift
-                            shadowElevation = 6.dp.toPx() * lift
+                            shadowElevation = 6.dp.toPx() * lift.coerceIn(0f, 1f)
                             shape = RoundedCornerShape(18.dp)
                             clip = lift > 0f
                         }
-                        .background(liftColor.copy(alpha = lift))
+                        .background(liftColor.copy(alpha = lift.coerceIn(0f, 1f)))
                         .pointerInput(tab, reorderable) {
                             if (!reorderable) return@pointerInput
                             detectDragGesturesAfterLongPress(

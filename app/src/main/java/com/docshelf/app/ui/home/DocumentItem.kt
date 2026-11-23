@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -251,7 +255,11 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, motion.fastSpatialSpec(), label = "cardScale")
-    val morph by animateFloatAsState(if (pressed || selected) 1f else 0f, motion.defaultSpatialSpec(), label = "iconMorph")
+    val apkIcon = document.type == DocType.Apk
+    // Type tiles morph to a cookie on hold; an APK's own icon would be cut by that, so it
+    // only squishes a little (like the card) and morphs only behind the tick.
+    val morph by animateFloatAsState(if ((pressed && !apkIcon) || selected) 1f else 0f, motion.defaultSpatialSpec(), label = "iconMorph")
+    val iconSquish by animateFloatAsState(if (pressed && apkIcon && !selected) 0.9f else 1f, motion.fastSpatialSpec(), label = "iconSquish")
     val flip by animateFloatAsState(if (selected) 180f else 0f, motion.defaultSpatialSpec(), label = "iconFlip")
     val container by animateColorAsState(
         if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -297,11 +305,15 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
             colors = CardDefaults.elevatedCardColors(containerColor = container),
         ) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                // The icon is its own button: tap to select, like Gmail's avatars.
+                // The icon is its own button: tap to select, like Gmail's avatars. The file format
+                // sits right under it, so all the type cues are together on the left.
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(52.dp)
                         .graphicsLayer {
+                            scaleX = iconSquish
+                            scaleY = iconSquish
                             rotationY = flip
                             cameraDistance = 12f * density.density
                         }
@@ -316,7 +328,7 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
                         )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = false, radius = 28.dp),
+                            indication = ripple(bounded = false, radius = 26.dp),
                             onClick = { c.onToggleSelect(document) },
                         )
                         .semantics {
@@ -334,15 +346,23 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
                             modifier = Modifier.size(28.dp).graphicsLayer { rotationY = 180f },
                         )
                     } else if (apk?.icon != null) {
-                        Image(apk!!.icon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(52.dp))
+                        Image(apk!!.icon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(48.dp))
                     } else {
                         Icon(
                             painterResource(document.type.iconRes()),
                             contentDescription = null,
                             tint = colors.accent,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(26.dp),
                         )
                     }
+                }
+                Text(
+                    text = document.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (document.type == DocType.Apk) MaterialTheme.colorScheme.onSurfaceVariant else colors.accent,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -368,15 +388,6 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Surface(shape = RoundedCornerShape(8.dp), color = colors.container) {
-                            Text(
-                                text = document.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
                     }
                 }
                 StarButton(starred = document.id in c.starredIds, onClick = { c.onToggleStar(document) })
@@ -439,7 +450,7 @@ private fun QuickIcon(@DrawableRes icon: Int, label: String, tint: Color? = null
         onClick = onClick,
         shapes = IconButtonDefaults.shapes(),
         colors = IconButtonDefaults.filledTonalIconButtonColors(),
-        modifier = Modifier.size(48.dp),
+        modifier = Modifier.size(44.dp),
     ) {
         Icon(painterResource(icon), contentDescription = label, tint = tint ?: MaterialTheme.colorScheme.onSecondaryContainer)
     }
@@ -518,7 +529,7 @@ fun SelectionBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)
-            .height(60.dp),
+            .heightIn(min = 60.dp),
         shadowElevation = 6.dp,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -527,11 +538,15 @@ fun SelectionBar(
             IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel selection")
             }
-            // Number on top, "selected" under it: always fits next to the buttons.
-            Column(Modifier.weight(1f).padding(start = 2.dp)) {
-                Text("$count", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1)
-                Text("selected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1)
-            }
+            // Standard auto-size text: shrinks to fit whatever space and font size the phone has,
+            // so it is never cut off (no per-device tuning).
+            BasicText(
+                "$count selected",
+                style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSecondaryContainer),
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.titleMedium.fontSize),
+                modifier = Modifier.weight(1f).padding(start = 2.dp),
+            )
             IconButton(onClick = onSelectAll, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_select_all), contentDescription = "Select all")
             }
@@ -556,6 +571,25 @@ fun SelectionBar(
             IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                 Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete")
             }
+        }
+    }
+}
+
+/** The file that already has the wanted name: its real card plus every action, in the rename dialog. */
+@Composable
+fun ClashCard(document: Document, c: DocumentListController, onAction: (Document, DocumentAction) -> Unit) {
+    val starred = document.id in c.starredIds
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DocumentCard(document, c, "clash${document.id}")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            QuickIcon(R.drawable.ic_open_in_new, "Open") { onAction(document, DocumentAction.OpenWith) }
+            QuickIcon(R.drawable.ic_edit, "Rename this file") { onAction(document, DocumentAction.Rename) }
+            QuickIcon(R.drawable.ic_share, "Share") { onAction(document, DocumentAction.Share) }
+            QuickIcon(if (starred) R.drawable.ic_star else R.drawable.ic_star_border, if (starred) "Unstar" else "Star", if (starred) StarAmber else null) {
+                onAction(document, if (starred) DocumentAction.Unstar else DocumentAction.Star)
+            }
+            QuickIcon(R.drawable.ic_info, "File info") { onAction(document, DocumentAction.Info) }
+            QuickIcon(R.drawable.ic_delete, "Delete", MaterialTheme.colorScheme.error) { onAction(document, DocumentAction.Delete) }
         }
     }
 }

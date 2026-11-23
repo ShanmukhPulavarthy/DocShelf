@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -248,7 +249,7 @@ fun HomeScreen(
         val selectedDocs = state.selectedIds
         SelectionBar(
             count = selectedDocs.size,
-            allStarred = selectedDocs.all { it in state.starredIds },
+            allStarred = selectedDocs.isNotEmpty() && selectedDocs.all { it in state.starredIds },
             onClose = viewModel::clearSelection,
             onSelectAll = { viewModel.selectAll(state.visibleDocuments()) },
             onStar = viewModel::starSelected,
@@ -418,14 +419,6 @@ fun HomeScreen(
             }
         }
 
-        // Selection bar floats over the bottom of the list (not a Scaffold bar, so nothing moves).
-        AnimatedVisibility(
-            visible = access.isGranted && state.isSelecting && state.openFolder == null,
-            enter = slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeIn(),
-            exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) { selectionBar() }
-
         // One folder, full screen, sliding in over the tabs.
         val openFolder = state.openFolder
         BackHandler(enabled = openFolder != null) { viewModel.closeFolder() }
@@ -456,13 +449,19 @@ fun HomeScreen(
                         onBack = viewModel::closeFolder,
                         onEdit = { folderForm = FolderForm.Edit(entry.folder) },
                         onDelete = { deleteFolderFor = entry.folder },
-                        selectionBar = if (state.isSelecting) selectionBar else null,
-                        onTabTap = viewModel::onSwipeThreshold,
+                                                onTabTap = viewModel::onSwipeThreshold,
                     )
                     SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                 }
             }
         }
+        // Selection bar floats over the bottom of the list, on home and inside folders alike (not a Scaffold bar, so nothing moves).
+        AnimatedVisibility(
+            visible = access.isGranted && state.isSelecting,
+            enter = slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeIn(),
+            exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) { selectionBar() }
     }
 
     addToFolderFor?.let { docs ->
@@ -528,9 +527,21 @@ fun HomeScreen(
             onSkip = if (batch) ({ viewModel.onMenuAction(); next() }) else null,
             validate = { viewModel.validateName(document, it) },
             existing = { viewModel.findNameClash(document, it) },
-            onOpenExisting = onOpen,
-            // Goes to the trash with Undo; the dialog stays open and the error clears after the re-scan.
-            onDeleteExisting = { viewModel.delete(it) },
+            clashCard = { clash ->
+                ClashCard(clash, controller) { other, action ->
+                    when (action) {
+                        // Rename the other file first, then come back to this one.
+                        DocumentAction.Rename -> {
+                            renameQueue = listOf(other) + renameQueue.drop(renameIndex)
+                            renameIndex = 0
+                        }
+                        // Trash with Undo; the dialog stays open and the error clears after the re-scan.
+                        DocumentAction.Delete -> viewModel.delete(other)
+                        DocumentAction.OpenWith -> onOpen(other)
+                        else -> onAction(other, action)
+                    }
+                }
+            },
             onConfirm = {
                 viewModel.rename(document, it)
                 next()
@@ -642,6 +653,10 @@ private fun TabContent(
     } else {
         Modifier
     }
+    // One scroll state per tab, kept while the home screen lives: coming back to a tab
+    // returns to where you left it instead of the top.
+    val listStates = remember { HashMap<DocTab, LazyListState>() }
+    val gridState = rememberLazyGridState()
     val pullState = rememberPullToRefreshState()
     val motion = MaterialTheme.motionScheme
     val isRefreshing by rememberUpdatedState(state.isRefreshing)
@@ -683,14 +698,13 @@ private fun TabContent(
         ) { tab ->
             when (tab) {
                 DocTab.Starred -> {
-                    val listState = rememberLazyListState()
+                    val listState = listStates.getOrPut(tab) { LazyListState() }
                     LaunchedEffect(state.scrollToTopRequest) {
                         if (state.scrollToTopRequest > 0 && tab == state.selectedTab) listState.animateScrollToItem(0)
                     }
                     StarredContent(state, controller, listState, bottomPadding)
                 }
                 DocTab.Folders -> {
-                    val gridState = rememberLazyGridState()
                     LaunchedEffect(state.scrollToTopRequest) {
                         if (state.scrollToTopRequest > 0 && tab == state.selectedTab) gridState.animateScrollToItem(0)
                     }
@@ -709,7 +723,7 @@ private fun TabContent(
                         onReorder = onReorderFolders,
                     )
                 }
-                else -> DocumentList(state, tab, controller, bottomPadding)
+                else -> DocumentList(state, tab, controller, bottomPadding, listStates.getOrPut(tab) { LazyListState() })
             }
         }
     }
@@ -721,9 +735,9 @@ private fun DocumentList(
     tab: DocTab,
     controller: DocumentListController,
     bottomPadding: Dp,
+    listState: LazyListState,
 ) {
     val documents = state.documentsFor(tab)
-    val listState = rememberLazyListState()
     // After a sort change, bring the new first item into view (cards animate into place).
     var lastSort by remember { mutableStateOf(state.sort) }
     LaunchedEffect(state.sort) {

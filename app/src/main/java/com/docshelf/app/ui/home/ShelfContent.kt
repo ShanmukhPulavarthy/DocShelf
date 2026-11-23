@@ -528,8 +528,6 @@ fun FolderDetail(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    /** Shown under the folder's search field while selecting files. */
-    selectionBar: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     /** Haptic tick for the type tabs. */
     onTabTap: () -> Unit = {},
@@ -648,7 +646,8 @@ fun FolderDetail(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                // Room at the bottom for the floating selection bar.
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (shown.isEmpty() && query.isNotBlank()) {
@@ -681,8 +680,6 @@ fun FolderDetail(
                     }
                 }
             }
-            // Bottom, like the home screen, so the list never moves when selecting.
-            if (selectionBar != null) selectionBar()
         }
     }
 }

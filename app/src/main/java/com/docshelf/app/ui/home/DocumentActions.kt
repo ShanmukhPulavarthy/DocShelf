@@ -87,10 +87,10 @@ enum class DocumentAction(val label: String, @DrawableRes val icon: Int) {
 fun RenameDialog(
     document: Document,
     validate: (String) -> String?,
-    /** The other document already using this name (for Open / Delete), if DocShelf lists it. */
+    /** The other document already using this name, if DocShelf lists it. */
     existing: (String) -> Document?,
-    onOpenExisting: (Document) -> Unit,
-    onDeleteExisting: (Document) -> Unit,
+    /** Shows that other file as its real card, with all its actions underneath. */
+    clashCard: @Composable (Document) -> Unit,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
     /** Batch rename: (this file's number, how many). Null for a single file. */
@@ -138,23 +138,7 @@ fun RenameDialog(
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
                 if (clash != null) {
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text(
-                                "Another file is already called “${clash.name}”.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { onOpenExisting(clash) }, shapes = ButtonDefaults.shapes()) {
-                                    Text("Open it")
-                                }
-                                TextButton(onClick = { onDeleteExisting(clash) }, shapes = ButtonDefaults.shapes()) {
-                                    Text("Delete it", color = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                        }
-                    }
+                    clashCard(clash)
                 }
             }
         },

@@ -147,7 +147,7 @@ fun TrashScreen(
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text("Recently deleted") },
-                subtitle = { Text("Android deletes these for good after 30 days") },
+                subtitle = { Text("Android removes these permanently after 30 days.") },
                 navigationIcon = {
                     IconButton(
                         onClick = {
@@ -171,12 +171,12 @@ fun TrashScreen(
             Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> Message(
                 padding,
                 "Not available",
-                "Android 10 and older have no trash, so deleted files can't be recovered.",
+                "Android 10 and older don't have a trash, so deleted files can't be recovered.",
             )
             list == null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 ContainedLoadingIndicator()
             }
-            list.isEmpty() -> Message(padding, "Nothing here", "Files you delete in DocShelf stay here for 30 days.")
+            list.isEmpty() -> Message(padding, "Nothing here", "Files you delete in DocShelf wait here for 30 days.")
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(

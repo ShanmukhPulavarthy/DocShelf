@@ -208,7 +208,7 @@ fun SettingsScreen(
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ListItem(
                         headlineContent = { Text("Recently deleted", style = MaterialTheme.typography.titleMedium) },
-                        supportingContent = { Text("Restore files from the last 30 days") },
+                        supportingContent = { Text("Bring back anything deleted in the last 30 days.") },
                         leadingContent = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
                         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         modifier = Modifier.clickable {
@@ -222,7 +222,7 @@ fun SettingsScreen(
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ListItem(
                         headlineContent = { Text("Document cleaner", style = MaterialTheme.typography.titleMedium) },
-                        supportingContent = { Text("Find duplicate and copied files") },
+                        supportingContent = { Text("Find duplicate files and free up space.") },
                         leadingContent = { Icon(painterResource(R.drawable.ic_cleaner), contentDescription = null) },
                         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         modifier = Modifier.clickable {
@@ -237,7 +237,7 @@ fun SettingsScreen(
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ListItem(
                         headlineContent = { Text("What's new", style = MaterialTheme.typography.titleMedium) },
-                        supportingContent = { Text("Version ${Changelog.first().version} and earlier") },
+                        supportingContent = { Text("See what changed in version ${Changelog.first().version} and earlier.") },
                         leadingContent = { Icon(painterResource(R.drawable.ic_star), contentDescription = null) },
                         trailingContent = { Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null) },
                         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -428,10 +428,10 @@ private fun HapticsSetting(
             supportingContent = {
                 Text(
                     when (source) {
-                        HapticsSource.Primitives -> "Crisp taps using haptic primitives"
-                        HapticsSource.TunedEffects -> "Crisp taps using your phone's tuned tick and click effects"
-                        HapticsSource.Mixed -> "Crisp taps using haptic primitives and tuned effects"
-                        HapticsSource.None -> "Not supported on this device"
+                        HapticsSource.Primitives -> "Short, crisp taps as you use the app."
+                        HapticsSource.TunedEffects -> "Short, crisp taps, tuned by your phone's maker."
+                        HapticsSource.Mixed -> "Short, crisp taps as you use the app."
+                        HapticsSource.None -> "This phone doesn't support crisp haptics."
                     },
                 )
             },
@@ -585,9 +585,9 @@ private fun AppIconPicker(selected: AppIcon, onSelect: (AppIcon) -> Unit) {
             Spacer(Modifier.height(12.dp))
             Text(
                 when (selected) {
-                    AppIcon.Material -> "Colours follow your wallpaper, like Android's Material You. They update when you change the wallpaper."
-                    AppIcon.Theme -> "No background of its own: icon themes (like a Xiaomi theme's dark gradient) fill it in. Without a theme the bookshelf may sit straight on the wallpaper."
-                    else -> "The home screen can take a few seconds to update. If the icon disappears from your home screen, add it again from the app drawer."
+                    AppIcon.Material -> "Takes its colours from your wallpaper and changes with it."
+                    AppIcon.Theme -> "Has no background of its own, so your icon theme can add one. Without a theme, the icon sits directly on the wallpaper."
+                    else -> "Your home screen may take a few seconds to update. If the icon disappears, add it again from the app drawer."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -673,7 +673,7 @@ private fun HomeScreenSettings(
             Box {
                 ListItem(
                     headlineContent = { Text("Open on", style = MaterialTheme.typography.titleMedium) },
-                    supportingContent = { Text("${defaultTab.title} tab when DocShelf starts") },
+                    supportingContent = { Text("DocShelf opens on ${defaultTab.title}.") },
                     leadingContent = { Icon(painterResource(defaultTab.iconRes()), contentDescription = null) },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier.clickable {
@@ -720,7 +720,7 @@ private fun HomeScreenSettings(
             )
             ListItem(
                 headlineContent = { Text("Search on start", style = MaterialTheme.typography.titleMedium) },
-                supportingContent = { Text("Open DocShelf with the keyboard up, ready to type") },
+                supportingContent = { Text("Open DocShelf with the keyboard ready, so you can start typing right away.") },
                 leadingContent = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
                 trailingContent = { Switch(checked = searchOnStart, onCheckedChange = onSearchOnStart) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -802,9 +802,9 @@ private fun SwipeAreaSettings(
             SwitchRow(
                 "File swipes from card edges only",
                 if (areas.edgeOnly) {
-                    "Start a file swipe on the outer ${edge.toInt()} dp of a card: left edge → swipe right, right edge → swipe left."
+                    "Start a file swipe within ${edge.toInt()} dp of a card's edge: from the left edge to swipe right, from the right edge to swipe left."
                 } else {
-                    "A swipe anywhere on a card does the file action."
+                    "Swiping anywhere on a card runs its file action."
                 },
                 areas.edgeOnly,
             ) { onChange(areas.copy(edgeOnly = it)) }
@@ -822,7 +822,7 @@ private fun SwipeAreaSettings(
             }
             SwitchRow(
                 "Swipe to change tabs",
-                "Swipe left or right anywhere else to go to the next or previous tab. Tabs win everywhere except the card edges.",
+                "Swipe left or right anywhere except a card's edge to move between tabs.",
                 areas.tabSwipes,
             ) { onChange(areas.copy(tabSwipes = it)) }
             if (areas.tabSwipes) {
@@ -844,7 +844,7 @@ private fun SwipeAreaSettings(
                 )
                 SwitchRow(
                     "Diagonal swipes count",
-                    "Slanted swipes change tabs too, not only flat sideways ones.",
+                    "Slanted swipes also change tabs, not just straight sideways ones.",
                     areas.diagonal,
                 ) { onChange(areas.copy(diagonal = it)) }
             }
@@ -861,7 +861,7 @@ private fun ShakeSetting(value: ShakeAction, onOpen: () -> Unit, onSelect: (Shak
                 headlineContent = { Text("Shake with files selected", style = MaterialTheme.typography.titleMedium) },
                 supportingContent = {
                     Text(
-                        "${value.label}. Works only while DocShelf is open and files are selected; the motion sensor is off the rest of the time.",
+                        "${value.label}. Works only while files are selected; the motion sensor stays off the rest of the time.",
                     )
                 },
                 leadingContent = { Icon(painterResource(R.drawable.ic_vibration), contentDescription = null) },
