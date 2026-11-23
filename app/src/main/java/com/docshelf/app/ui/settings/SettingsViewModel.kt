@@ -97,6 +97,11 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setDragSelect(mode) }
     }
 
+    fun setColorSource(source: com.docshelf.app.domain.ColorSource) {
+        haptics.menuAction()
+        viewModelScope.launch { repository.setColorSource(source) }
+    }
+
     fun setShakeAction(action: ShakeAction) {
         haptics.themeSelect()
         viewModelScope.launch { repository.setShakeAction(action) }

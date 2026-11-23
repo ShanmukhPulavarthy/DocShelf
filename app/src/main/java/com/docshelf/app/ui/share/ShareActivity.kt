@@ -82,10 +82,11 @@ class ShareActivity : ComponentActivity() {
         }
         val names = uris.map { displayName(it) }
         val themeMode = app.settings.value.themeMode
+        val colorSource = app.settings.value.colorSource
         val folders = app.shelf.data.value.folders
         setContent {
             val dark = isAppInDarkTheme(themeMode)
-            DocShelfTheme(darkTheme = dark) {
+            DocShelfTheme(darkTheme = dark, colorSource = colorSource) {
                 var folderId by remember { mutableStateOf<String?>(null) }
                 var saving by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()

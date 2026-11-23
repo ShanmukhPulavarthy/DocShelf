@@ -147,6 +147,7 @@ fun SettingsScreen(
             item {
                 ThemeOptions(selected = settings.themeMode, onSelect = viewModel::selectTheme)
             }
+            item { ColorSourceSetting(settings.colorSource, viewModel::onMenuOpen, viewModel::setColorSource) }
             item { SectionHeader("Home screen") }
             item {
                 HomeScreenSettings(
@@ -947,6 +948,59 @@ private fun DragSelectSetting(value: com.docshelf.app.domain.DragSelect, onOpen:
                         onClick = {
                             open = false
                             if (mode != value) onSelect(mode)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorSourceSetting(value: com.docshelf.app.domain.ColorSource, onOpen: () -> Unit, onSelect: (com.docshelf.app.domain.ColorSource) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val auto = if (com.docshelf.app.ui.theme.WallpaperScheme.systemPaletteUnreliable) "from the wallpaper on this phone" else "Android's palette on this phone"
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.padding(top = 8.dp),
+    ) {
+        Box {
+            ListItem(
+                headlineContent = { Text("Wallpaper colours", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = {
+                    Text(
+                        when (value) {
+                            com.docshelf.app.domain.ColorSource.Auto -> "Automatic: $auto. Some phones give apps a fixed palette that ignores your wallpaper."
+                            com.docshelf.app.domain.ColorSource.System -> "Android's palette, the same one other apps use."
+                            com.docshelf.app.domain.ColorSource.Wallpaper -> "DocShelf makes its own palette from your wallpaper's main colour."
+                        },
+                    )
+                },
+                leadingContent = { Icon(painterResource(R.drawable.ic_auto_mode), contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.clickable {
+                    onOpen()
+                    open = true
+                },
+            )
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                offset = DpOffset(56.dp, 0.dp),
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                com.docshelf.app.domain.ColorSource.entries.forEach { source ->
+                    DropdownMenuItem(
+                        text = { Text(source.label) },
+                        trailingIcon = if (source == value) {
+                            { Icon(painterResource(R.drawable.ic_check), contentDescription = "Current") }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            open = false
+                            if (source != value) onSelect(source)
                         },
                     )
                 }

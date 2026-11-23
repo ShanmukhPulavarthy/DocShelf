@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            DocShelfTheme(darkTheme = dark) {
+            DocShelfTheme(darkTheme = dark, colorSource = settings.colorSource) {
                 AppNavHost()
             }
         }

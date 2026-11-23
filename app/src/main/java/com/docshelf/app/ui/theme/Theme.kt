@@ -11,6 +11,7 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -47,10 +48,21 @@ fun isAppInDarkTheme(mode: ThemeMode): Boolean {
 @Composable
 fun DocShelfTheme(
     darkTheme: Boolean,
+    colorSource: com.docshelf.app.domain.ColorSource = com.docshelf.app.domain.ColorSource.Auto,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val app = context.applicationContext as com.docshelf.app.DocShelfApp
+    // Re-read the wallpaper colour whenever DocShelf comes to the front.
+    val foreground by app.foregroundCount.collectAsState()
+    val ownPalette = when (colorSource) {
+        com.docshelf.app.domain.ColorSource.Wallpaper -> true
+        com.docshelf.app.domain.ColorSource.System -> false
+        com.docshelf.app.domain.ColorSource.Auto -> WallpaperScheme.systemPaletteUnreliable
+    }
+    val seed = remember(foreground, ownPalette) { if (ownPalette) WallpaperScheme.seed(context) else null }
     val target = when {
+        seed != null -> remember(seed, darkTheme) { WallpaperScheme.scheme(seed, darkTheme) }
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         darkTheme -> DarkColors

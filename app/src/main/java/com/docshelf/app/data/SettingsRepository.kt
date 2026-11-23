@@ -68,6 +68,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setDragSelect(mode: com.docshelf.app.domain.DragSelect) = store.edit { it[DRAG_SELECT] = mode.name }
 
+    suspend fun setColorSource(source: com.docshelf.app.domain.ColorSource) = store.edit { it[COLOR_SOURCE] = source.name }
+
     suspend fun setShakeAction(action: ShakeAction) = store.edit { it[SHAKE] = action.name }
 
     suspend fun setDefaultTab(tab: DocTab) = store.edit { it[DEFAULT_TAB] = tab.name }
@@ -117,6 +119,7 @@ class SettingsRepository(context: Context) {
             apkSwipeRight = enumOrNull<SwipeAction>(this[APK_SWIPE_RIGHT]) ?: defaults.apkSwipeRight,
             apkSwipeLeft = enumOrNull<SwipeAction>(this[APK_SWIPE_LEFT]) ?: defaults.apkSwipeLeft,
             shakeAction = enumOrNull<ShakeAction>(this[SHAKE]) ?: defaults.shakeAction,
+            colorSource = enumOrNull<com.docshelf.app.domain.ColorSource>(this[COLOR_SOURCE]) ?: defaults.colorSource,
             dragSelect = enumOrNull<com.docshelf.app.domain.DragSelect>(this[DRAG_SELECT]) ?: defaults.dragSelect,
             searchOnStart = this[SEARCH_ON_START] ?: defaults.searchOnStart,
             pdfThumbnails = this[PDF_THUMBNAILS] ?: defaults.pdfThumbnails,
@@ -148,6 +151,7 @@ class SettingsRepository(context: Context) {
         val APK_SWIPE_RIGHT = stringPreferencesKey("apk_swipe_right")
         val APK_SWIPE_LEFT = stringPreferencesKey("apk_swipe_left")
         val SHAKE = stringPreferencesKey("shake_action")
+        val COLOR_SOURCE = stringPreferencesKey("color_source")
         val DRAG_SELECT = stringPreferencesKey("drag_select")
         val SEARCH_ON_START = booleanPreferencesKey("search_on_start")
         val PDF_THUMBNAILS = booleanPreferencesKey("pdf_thumbnails")

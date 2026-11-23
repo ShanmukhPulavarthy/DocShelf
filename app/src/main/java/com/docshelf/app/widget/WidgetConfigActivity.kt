@@ -48,6 +48,7 @@ class WidgetConfigActivity : ComponentActivity() {
         }
         val app = application as DocShelfApp
         val themeMode = app.settings.value.themeMode
+        val colorSource = app.settings.value.colorSource
         val folders = app.shelf.data.value.folders
         val current = WidgetPrefs.source(this, widgetId)
 
@@ -59,7 +60,7 @@ class WidgetConfigActivity : ComponentActivity() {
         }
 
         setContent {
-            DocShelfTheme(darkTheme = isAppInDarkTheme(themeMode)) {
+            DocShelfTheme(darkTheme = isAppInDarkTheme(themeMode), colorSource = colorSource) {
                 Box(Modifier.fillMaxSize().clickable { finish() }, contentAlignment = Alignment.BottomCenter) {
                     Surface(
                         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),

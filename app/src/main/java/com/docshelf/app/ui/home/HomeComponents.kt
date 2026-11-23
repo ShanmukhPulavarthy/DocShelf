@@ -303,7 +303,8 @@ fun DocTabRow(
             key(tab) {
                 // A type tab, or a pinned folder (its id).
                 val pin = (tab as? String)?.let { id -> pins.firstOrNull { it.id == id } }
-                if (tab is String && pin == null) return@key
+                // (No early return here: a return out of key { } breaks the release build's R8.)
+                if (tab is DocTab || pin != null) {
                 val scheme = MaterialTheme.colorScheme
                 val colors = if (tab is DocTab) tabColors(tab) else DocColors(scheme.primary, scheme.primaryContainer, scheme.onPrimaryContainer)
                 val isSelected = if (tab is DocTab) tab == selected && selectedPin == null else tab == selectedPin
@@ -386,6 +387,7 @@ fun DocTabRow(
                             content = if (isSelected) scheme.surface else colors.onContainer,
                         )
                     }
+                }
                 }
             }
         }

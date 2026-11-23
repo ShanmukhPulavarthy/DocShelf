@@ -108,4 +108,13 @@ data class AppSettings(
     val dragSelect: DragSelect = DragSelect.Both,
     /** The whole top bar's order: DocTab names and "pin:<folder id>". Empty = types, then pins. */
     val barOrder: List<String> = emptyList(),
+    val colorSource: ColorSource = ColorSource.Auto,
 )
+
+/** Where Material You colours come from. */
+enum class ColorSource(val label: String) {
+    /** DocShelf's own on phones whose system palette ignores the wallpaper (Xiaomi/Poco), else Android's. */
+    Auto("Automatic"),
+    System("Android's palette"),
+    Wallpaper("From the wallpaper"),
+}
