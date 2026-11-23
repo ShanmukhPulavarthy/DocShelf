@@ -459,6 +459,8 @@ fun SortButtonGroup(
                         checked = checked,
                         onCheckedChange = { onSelect(field) },
                         interactionSource = interaction,
+                        // Slim padding so four labels ("Newest", "Largest", …) fit on narrow phones.
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
                         shapes = when (index) {
                             0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                             fields.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -469,13 +471,7 @@ fun SortButtonGroup(
                             .animateWidth(interaction)
                             .semantics { contentDescription = "Sort by ${sortDescription(field, sort.ascending, checked)}" },
                     ) {
-                        AnimatedVisibility(visible = checked) {
-                            Icon(
-                                painterResource(if (sort.ascending) R.drawable.ic_arrow_upward else R.drawable.ic_arrow_downward),
-                                contentDescription = null,
-                                modifier = Modifier.padding(end = 6.dp).size(18.dp),
-                            )
-                        }
+                        // No arrow: the label already says the direction, and four buttons need the room.
                         Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
@@ -510,6 +506,10 @@ private fun sortLabel(field: SortField, ascending: Boolean?): String = when (fie
         true -> "Smallest"
         false -> "Largest"
     }
+    SortField.Opened -> when (ascending) {
+        null, false -> "Recent"
+        true -> "Earliest"
+    }
 }
 
 private fun sortDescription(field: SortField, ascending: Boolean, active: Boolean): String {
@@ -517,6 +517,7 @@ private fun sortDescription(field: SortField, ascending: Boolean, active: Boolea
         SortField.Name -> "name"
         SortField.DateModified -> "date modified"
         SortField.Size -> "size"
+        SortField.Opened -> "last opened"
     }
     return if (active) "$name, ${sortLabel(field, ascending)}, tap to reverse" else name
 }

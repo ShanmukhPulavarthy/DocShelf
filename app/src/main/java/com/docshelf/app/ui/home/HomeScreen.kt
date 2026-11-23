@@ -1,5 +1,7 @@
 package com.docshelf.app.ui.home
 
+import androidx.compose.runtime.collectAsState
+
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -141,6 +143,9 @@ fun HomeScreen(
     var folderForm by remember { mutableStateOf<FolderForm?>(null) }
     var deleteFolderFor by remember { mutableStateOf<Folder?>(null) }
     var pinFolderFor by remember { mutableStateOf<Folder?>(null) }
+    var previewFor by remember { mutableStateOf<Document?>(null) }
+    val docShelf = LocalContext.current.applicationContext as com.docshelf.app.DocShelfApp
+    val appSettings by docShelf.settings.collectAsState()
 
     // The "+" button shrinks to an icon while scrolling down and grows back when scrolling up.
     // Scrolling the list by hand also puts the keyboard away.
@@ -191,6 +196,30 @@ fun HomeScreen(
         viewModel.onOpenDocument(document)
         showResult(context.openDocument(document), document)
     }
+    // App-icon shortcuts and widget taps: Search, Starred or a folder.
+    LaunchedEffect(state.isLoading) {
+        if (state.isLoading) return@LaunchedEffect
+        docShelf.launchTarget.collect { target ->
+            if (target == null) return@collect
+            docShelf.launchTarget.value = null
+            when {
+                target == "search" -> {
+                    viewModel.closeFolder()
+                    runCatching { searchFocus.requestFocus() }
+                    keyboard?.show()
+                }
+                target == "starred" -> {
+                    viewModel.closeFolder()
+                    viewModel.selectTab(DocTab.Starred)
+                }
+                target.startsWith("folder:") -> viewModel.openFolderById(target.removePrefix("folder:"))
+                target.startsWith("open:") -> target.removePrefix("open:").toLongOrNull()?.let { id ->
+                    viewModel.documentById(id)?.let(onOpen)
+                }
+            }
+        }
+    }
+
     val onLongPress: (Document, String) -> Unit = { _, key ->
         focusManager.clearFocus()
         viewModel.onLongPress()
@@ -228,6 +257,7 @@ fun HomeScreen(
         }
     }
 
+    val thumbPx = with(LocalDensity.current) { 104.dp.roundToPx() }
     val controller = DocumentListController(
         pageInfo = pageInfo,
         selectedIds = state.selectedIds,
@@ -245,6 +275,12 @@ fun HomeScreen(
         onSwipe = ::onSwipe,
         onSwipeThreshold = viewModel::onSwipeThreshold,
         onSetSelection = viewModel::setSelection,
+        pdfThumbnails = appSettings.pdfThumbnails,
+        pdfThumbnail = { doc -> docShelf.pdfPages.thumbnail(doc, thumbPx) },
+        onPreview = { doc ->
+            viewModel.onLongPress()
+            previewFor = doc
+        },
     )
 
     val selectionBar: @Composable () -> Unit = {
@@ -456,6 +492,8 @@ fun HomeScreen(
                         onEdit = { folderForm = FolderForm.Edit(entry.folder) },
                         onDelete = { deleteFolderFor = entry.folder },
                         onPin = { pinFolderFor = entry.folder },
+                        sort = state.sort,
+                        onSort = viewModel::selectSort,
                                                 onTabTap = viewModel::onSwipeThreshold,
                     )
                     SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
@@ -504,6 +542,18 @@ fun HomeScreen(
                 }
             },
             onDismiss = { folderForm = null },
+        )
+    }
+    previewFor?.let { doc ->
+        PdfPreviewDialog(
+            document = doc,
+            pages = docShelf.pdfPages,
+            onOpen = {
+                previewFor = null
+                onOpen(doc)
+            },
+            onPageTurn = viewModel::onSwipeThreshold,
+            onDismiss = { previewFor = null },
         )
     }
     pinFolderFor?.let { folder ->

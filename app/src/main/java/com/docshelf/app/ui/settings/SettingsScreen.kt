@@ -157,6 +157,8 @@ fun SettingsScreen(
                     onAllDocsTypes = viewModel::setAllDocsTypes,
                     searchOnStart = settings.searchOnStart,
                     onSearchOnStart = viewModel::setSearchOnStart,
+                    pdfThumbnails = settings.pdfThumbnails,
+                    onPdfThumbnails = viewModel::setPdfThumbnails,
                 )
             }
             item { SectionHeader("App icon") }
@@ -665,6 +667,8 @@ private fun HomeScreenSettings(
     onAllDocsTypes: (Set<DocType>) -> Unit,
     searchOnStart: Boolean,
     onSearchOnStart: (Boolean) -> Unit,
+    pdfThumbnails: Boolean,
+    onPdfThumbnails: (Boolean) -> Unit,
 ) {
     var tabMenu by remember { mutableStateOf(false) }
     var typesDialog by remember { mutableStateOf(false) }
@@ -725,6 +729,14 @@ private fun HomeScreenSettings(
                 trailingContent = { Switch(checked = searchOnStart, onCheckedChange = onSearchOnStart) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.clickable { onSearchOnStart(!searchOnStart) },
+            )
+            ListItem(
+                headlineContent = { Text("PDF thumbnails", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = { Text("Show each PDF's first page on its card instead of the type icon.") },
+                leadingContent = { Icon(painterResource(R.drawable.ic_doc_pdf), contentDescription = null) },
+                trailingContent = { Switch(checked = pdfThumbnails, onCheckedChange = onPdfThumbnails) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.clickable { onPdfThumbnails(!pdfThumbnails) },
             )
         }
     }

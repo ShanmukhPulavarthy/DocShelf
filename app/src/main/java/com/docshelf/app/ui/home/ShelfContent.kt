@@ -538,6 +538,9 @@ fun FolderDetail(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onPin: () -> Unit,
+    /** Same sort as the home screen (one setting for the whole app). */
+    sort: com.docshelf.app.domain.SortOption,
+    onSort: (com.docshelf.app.domain.SortField) -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     /** Haptic tick for the type tabs. */
@@ -664,6 +667,7 @@ fun FolderDetail(
                     reorderable = false,
                 )
             }
+            SortButtonGroup(sort = sort, onSelect = onSort)
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxWidth().weight(1f).twoFingerSelect(listState, { currentShown.map { it.id } }, { currentController }),

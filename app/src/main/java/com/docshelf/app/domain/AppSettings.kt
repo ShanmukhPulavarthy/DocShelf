@@ -2,7 +2,8 @@ package com.docshelf.app.domain
 
 enum class ThemeMode { Light, Dark, System }
 
-enum class SortField { Name, DateModified, Size }
+/** [Opened]: last opened from DocShelf ("Recent"); never-opened files follow, newest first. */
+enum class SortField { Name, DateModified, Size, Opened }
 
 /** [ascending] means A→Z, oldest first, or smallest first. */
 data class SortOption(val field: SortField, val ascending: Boolean) {
@@ -17,6 +18,7 @@ data class SortOption(val field: SortField, val ascending: Boolean) {
             SortField.Name -> SortOption(field, ascending = true)
             SortField.DateModified -> SortOption(field, ascending = false)
             SortField.Size -> SortOption(field, ascending = false)
+            SortField.Opened -> SortOption(field, ascending = false)
         }
     }
 }
@@ -88,4 +90,6 @@ data class AppSettings(
     val shakeAction: ShakeAction = ShakeAction.Delete,
     /** Put the cursor in the search bar (keyboard up) when DocShelf starts. */
     val searchOnStart: Boolean = false,
+    /** Show the first page of PDFs on their cards instead of the type icon. */
+    val pdfThumbnails: Boolean = false,
 )

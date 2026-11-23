@@ -43,6 +43,24 @@
             android:theme="@style/Theme.DocShelf.Starting"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Share → "Save to DocShelf": copies the shared files into Documents/DocShelf. -->
+        <activity
+            android:name=".ui.share.ShareActivity"
+            android:exported="true"
+            android:label="Save to DocShelf"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.DocShelf.Share">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/*" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="font/*" />
+            </intent-filter>
+        </activity>
+
         <!-- App icon styles: one launcher entry per style; Settings → App icon enables exactly one
              (AppIconManager). "Theme" (transparent background) is on by default. -->
         <activity-alias

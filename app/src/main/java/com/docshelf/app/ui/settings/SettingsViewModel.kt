@@ -87,6 +87,11 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setSearchOnStart(on) }
     }
 
+    fun setPdfThumbnails(on: Boolean) {
+        haptics.menuAction()
+        viewModelScope.launch { repository.setPdfThumbnails(on) }
+    }
+
     fun setShakeAction(action: ShakeAction) {
         haptics.themeSelect()
         viewModelScope.launch { repository.setShakeAction(action) }

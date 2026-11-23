@@ -121,6 +121,11 @@ class DocumentListController(
     val onSwipeThreshold: () -> Unit,
     /** Two-finger drag select replaces the whole selection with this set. */
     val onSetSelection: (Set<Long>) -> Unit = {},
+    /** Settings → PDF thumbnails: first page on PDF cards. */
+    val pdfThumbnails: Boolean = false,
+    val pdfThumbnail: suspend (Document) -> android.graphics.Bitmap? = { null },
+    /** Press and hold a PDF's icon: quick look without leaving DocShelf. */
+    val onPreview: (Document) -> Unit = {},
 ) {
     val isSelecting: Boolean get() = selectedIds.isNotEmpty()
 }
@@ -280,6 +285,10 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
     val apk by produceState<ApkInfo?>(null, document.id, document.modifiedMillis) {
         if (document.type == DocType.Apk) value = c.apkInfo(document)
     }
+    val isPdf = document.type == DocType.Pdf
+    val thumb by produceState<android.graphics.Bitmap?>(null, document.id, document.modifiedMillis, c.pdfThumbnails) {
+        value = if (isPdf && c.pdfThumbnails) c.pdfThumbnail(document) else null
+    }
 
     Box {
         ElevatedCard(
@@ -326,12 +335,15 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
                             when {
                                 flip > 90f -> MaterialTheme.colorScheme.primary
                                 apk?.icon != null -> Color.Transparent
+                                thumb != null -> Color.White
                                 else -> colors.container
                             },
                         )
-                        .clickable(
+                        .combinedClickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = ripple(bounded = false, radius = 26.dp),
+                            onLongClickLabel = if (isPdf) "Preview" else null,
+                            onLongClick = if (isPdf && !c.isSelecting) ({ c.onPreview(document) }) else null,
                             onClick = { c.onToggleSelect(document) },
                         )
                         .semantics {
@@ -347,6 +359,14 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
                             tint = MaterialTheme.colorScheme.onPrimary,
                             // Counter-rotate so the tick isn't mirrored.
                             modifier = Modifier.size(28.dp).graphicsLayer { rotationY = 180f },
+                        )
+                    } else if (thumb != null) {
+                        Image(
+                            thumb!!.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            alignment = Alignment.TopCenter,
+                            modifier = Modifier.fillMaxSize(),
                         )
                     } else if (apk?.icon != null) {
                         Image(apk!!.icon!!.asImageBitmap(), contentDescription = null, modifier = Modifier.size(48.dp))

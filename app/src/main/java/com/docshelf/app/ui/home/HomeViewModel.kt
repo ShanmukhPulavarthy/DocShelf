@@ -203,7 +203,7 @@ class HomeViewModel(
 
     private val library = combine(documents, sort, shelf.data) { docs, sortOption, shelfData ->
         val started = SystemClock.elapsedRealtime()
-        val all = docs.orEmpty().sortedWith(sortOption.comparator())
+        val all = docs.orEmpty().sortedWith(sortOption.comparator { id -> shelfData.opens[id]?.lastMillis ?: 0L })
         val words = all.associate { it.id to nameWords(it.name) }
         val contents = folderContents(shelfData.folders, all, words)
         Library(
@@ -391,6 +391,15 @@ class HomeViewModel(
         haptics.cardOpen()
         openFolderId.value = folder.id
     }
+
+    /** From a shortcut or widget: a pinned folder opens as its tab, any other in the folder view. */
+    fun openFolderById(id: String) {
+        val folder = shelf.data.value.folders.firstOrNull { it.id == id } ?: return
+        openFolderId.value = null
+        if (folder.pinIcon != null) selectPin(id) else openFolder(folder)
+    }
+
+    fun documentById(id: Long): Document? = documents.value?.firstOrNull { it.id == id }
 
     fun closeFolder() {
         openFolderId.value = null

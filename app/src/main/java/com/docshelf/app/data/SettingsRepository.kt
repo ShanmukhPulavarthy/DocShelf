@@ -64,6 +64,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setSearchOnStart(on: Boolean) = store.edit { it[SEARCH_ON_START] = on }
 
+    suspend fun setPdfThumbnails(on: Boolean) = store.edit { it[PDF_THUMBNAILS] = on }
+
     suspend fun setShakeAction(action: ShakeAction) = store.edit { it[SHAKE] = action.name }
 
     suspend fun setDefaultTab(tab: DocTab) = store.edit { it[DEFAULT_TAB] = tab.name }
@@ -107,6 +109,7 @@ class SettingsRepository(context: Context) {
             apkSwipeLeft = enumOrNull<SwipeAction>(this[APK_SWIPE_LEFT]) ?: defaults.apkSwipeLeft,
             shakeAction = enumOrNull<ShakeAction>(this[SHAKE]) ?: defaults.shakeAction,
             searchOnStart = this[SEARCH_ON_START] ?: defaults.searchOnStart,
+            pdfThumbnails = this[PDF_THUMBNAILS] ?: defaults.pdfThumbnails,
             allDocsTypes = this[ALL_DOCS_TYPES]?.split(',')?.mapNotNull { enumOrNull<DocType>(it) }?.toSet()
                 ?: defaults.allDocsTypes,
         )
@@ -135,5 +138,6 @@ class SettingsRepository(context: Context) {
         val APK_SWIPE_LEFT = stringPreferencesKey("apk_swipe_left")
         val SHAKE = stringPreferencesKey("shake_action")
         val SEARCH_ON_START = booleanPreferencesKey("search_on_start")
+        val PDF_THUMBNAILS = booleanPreferencesKey("pdf_thumbnails")
     }
 }

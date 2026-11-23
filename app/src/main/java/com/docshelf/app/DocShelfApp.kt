@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
@@ -44,8 +46,12 @@ class DocShelfApp : Application() {
     /** Increases every time the app comes to the front (MainActivity.onResume). */
     val foregroundCount = MutableStateFlow(0)
 
+    /** Set by an app-icon shortcut or a widget ("search", "starred", "folder:<id>"); Home consumes it. */
+    val launchTarget = MutableStateFlow<String?>(null)
+
     /** Created on first use (only when an APK card is shown). */
     val apkInfo: ApkInfoLoader by lazy { ApkInfoLoader(this) }
+    val pdfPages: com.docshelf.app.data.PdfPages by lazy { com.docshelf.app.data.PdfPages(this) }
 
     /**
      * Current settings. The first value is read synchronously, before any Activity starts,
@@ -63,6 +69,12 @@ class DocShelfApp : Application() {
         fileActions = FileActions(this)
         pageCounter = PageCounter(this)
         shelf = ShelfStore(this, appScope)
+        // App-icon shortcuts follow the pinned folders.
+        shelf.data
+            .map { d -> d.folders.filter { it.pinIcon != null } }
+            .distinctUntilChanged()
+            .onEach { com.docshelf.app.data.Shortcuts.publish(this, it) }
+            .launchIn(appScope)
         val initial = runBlocking { settingsRepository.current() }
         settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, initial)
         settings.onEach { haptics.enabled = it.hapticsEnabled }.launchIn(appScope)

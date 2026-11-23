@@ -45,6 +45,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleLaunch(intent)
+    }
+
+    /** Shortcut / widget taps carry where to go; Home picks it up from [DocShelfApp.launchTarget]. */
+    private fun handleLaunch(intent: android.content.Intent?) {
+        intent?.getStringExtra(com.docshelf.app.data.Shortcuts.EXTRA_TARGET)?.let { app.launchTarget.value = it }
+    }
+
     override fun onResume() {
         super.onResume()
         // Home re-scans the files only when the app itself comes back, not after Settings.
@@ -55,6 +65,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         applyAppNightMode(app.settings.value.themeMode)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleLaunch(intent)
 
         setContent {
             val settings by app.settings.collectAsStateWithLifecycle()
