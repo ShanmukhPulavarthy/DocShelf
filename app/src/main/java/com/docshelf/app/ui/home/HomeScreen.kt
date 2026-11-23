@@ -447,6 +447,7 @@ fun HomeScreen(
                             pins = state.pins.map { PinTab(it.folder.id, it.folder.name, pinIconRes(it.folder.pinIcon), it.documents.size) },
                             selectedPin = state.selectedPin,
                             onSelectPin = viewModel::selectPin,
+                            barOrder = state.barOrder,
                         )
                         if (state.selectedTab != DocTab.Folders || state.selectedPin != null) {
                             SortButtonGroup(sort = state.sort, onSelect = viewModel::selectSort)
@@ -783,7 +784,7 @@ private fun TabContent(
             targetState = state.selectedPin ?: state.selectedTab,
             modifier = tabSwipeModifier,
             transitionSpec = {
-                val order: List<Any> = state.tabOrder + state.pins.map { it.folder.id }
+                val order: List<Any> = state.barOrder
                 val direction = if (order.indexOf(targetState) > order.indexOf(initialState)) 1 else -1
                 // Short and light: the new tab is usable right away.
                 (slideInHorizontally(motion.fastSpatialSpec()) { direction * it / 6 } + fadeIn(motion.fastEffectsSpec()))

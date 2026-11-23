@@ -81,6 +81,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.ui.graphics.Color
@@ -474,6 +476,7 @@ private fun FolderCard(entry: FolderEntry, onClick: () -> Unit, modifier: Modifi
     ) {
         // Same shape and height for smart and normal folders; only icon and colour differ.
         Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .size(40.dp)
@@ -489,6 +492,20 @@ private fun FolderCard(entry: FolderEntry, onClick: () -> Unit, modifier: Modifi
                     tint = if (folder.isSmart) scheme.onTertiaryContainer else scheme.onPrimaryContainer,
                     modifier = Modifier.size(22.dp),
                 )
+            }
+            Spacer(Modifier.weight(1f))
+            // Pinned to the top bar: its tab symbol, so you can tell at a glance.
+            if (folder.pinIcon != null) {
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .background(scheme.primary, CircleShape)
+                        .semantics { contentDescription = "Pinned to the top bar" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(pinIconRes(folder.pinIcon)), null, tint = scheme.onPrimary, modifier = Modifier.size(17.dp))
+                }
+            }
             }
             Spacer(Modifier.height(10.dp))
             Text(folder.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

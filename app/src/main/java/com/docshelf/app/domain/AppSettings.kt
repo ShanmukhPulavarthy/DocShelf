@@ -106,4 +106,6 @@ data class AppSettings(
     /** Show the first page of PDFs on their cards instead of the type icon. */
     val pdfThumbnails: Boolean = false,
     val dragSelect: DragSelect = DragSelect.Both,
+    /** The whole top bar's order: DocTab names and "pin:<folder id>". Empty = types, then pins. */
+    val barOrder: List<String> = emptyList(),
 )

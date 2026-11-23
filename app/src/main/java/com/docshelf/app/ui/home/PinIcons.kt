@@ -2,6 +2,7 @@ package com.docshelf.app.ui.home
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -29,25 +30,48 @@ import com.docshelf.app.domain.Folder
 
 /** Symbols for pinned folder tabs, mostly for study and engineering. Keys are stored in shelf.json. */
 val PinIcons: List<Pair<String, Int>> = listOf(
+    // General
     "folder" to R.drawable.ic_folder,
     "book" to R.drawable.ic_pin_book,
     "cap" to R.drawable.ic_pin_cap,
     "pencil" to R.drawable.ic_edit,
-    "flask" to R.drawable.ic_pin_flask,
-    "atom" to R.drawable.ic_pin_atom,
-    "dna" to R.drawable.ic_pin_dna,
-    "calculator" to R.drawable.ic_pin_calculator,
+    "presentation" to R.drawable.ic_pin_presentation,
+    "bulb" to R.drawable.ic_pin_bulb,
+    // Maths and sciences (Applied Maths, Physics, Chemistry)
     "function" to R.drawable.ic_pin_function,
     "sigma" to R.drawable.ic_pin_sigma,
     "pi" to R.drawable.ic_pin_pi,
+    "calculator" to R.drawable.ic_pin_calculator,
     "chart" to R.drawable.ic_pin_chart,
-    "chip" to R.drawable.ic_pin_chip,
-    "bolt" to R.drawable.ic_pin_bolt,
-    "gear" to R.drawable.ic_settings,
-    "code" to R.drawable.ic_pin_code,
-    "ruler" to R.drawable.ic_pin_ruler,
+    "atom" to R.drawable.ic_pin_atom,
+    "magnet" to R.drawable.ic_pin_magnet,
+    "flask" to R.drawable.ic_pin_flask,
+    "dna" to R.drawable.ic_pin_dna,
+    // Humanities (Professional & Communication Ethics, Human Values, Environment, Management)
+    "speech" to R.drawable.ic_pin_speech,
+    "scale" to R.drawable.ic_pin_scale,
+    "heart" to R.drawable.ic_pin_heart,
+    "leaf" to R.drawable.ic_pin_leaf,
     "globe" to R.drawable.ic_pin_globe,
-    "bulb" to R.drawable.ic_pin_bulb,
+    "briefcase" to R.drawable.ic_pin_briefcase,
+    // Core engineering (Mechanics, Graphics, Workshop, Electrical, Thermo, Fluids, Civil)
+    "gear" to R.drawable.ic_settings,
+    "wrench" to R.drawable.ic_pin_wrench,
+    "compass" to R.drawable.ic_pin_compass,
+    "ruler" to R.drawable.ic_pin_ruler,
+    "bolt" to R.drawable.ic_pin_bolt,
+    "chip" to R.drawable.ic_pin_chip,
+    "wave" to R.drawable.ic_pin_wave,
+    "thermo" to R.drawable.ic_pin_thermo,
+    "drop" to R.drawable.ic_pin_drop,
+    "building" to R.drawable.ic_pin_building,
+    // Computing (Programming, DSA, DBMS, Networks, AI/ML, Security, Cloud)
+    "code" to R.drawable.ic_pin_code,
+    "database" to R.drawable.ic_pin_database,
+    "network" to R.drawable.ic_pin_network,
+    "brain" to R.drawable.ic_pin_brain,
+    "shield" to R.drawable.ic_pin_shield,
+    "cloud" to R.drawable.ic_pin_cloud,
 )
 
 /** Unknown keys (e.g. from a newer version) fall back to the folder symbol. */
@@ -64,7 +88,7 @@ fun PinFolderDialog(folder: Folder, onPin: (String) -> Unit, onUnpin: () -> Unit
         icon = { Icon(painterResource(pinIconRes(chosen)), contentDescription = null) },
         title = { Text(if (folder.pinIcon == null) "Pin to top bar" else "Pinned tab") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 Text(
                     "“${folder.name}” gets its own tab next to your document types. Choose a symbol for it.",
                     style = MaterialTheme.typography.bodyMedium,

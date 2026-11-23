@@ -78,6 +78,12 @@ class SettingsRepository(context: Context) {
 
     suspend fun setTabOrder(order: List<DocTab>) = store.edit { it[TAB_ORDER] = order.joinToString(",") { t -> t.name } }
 
+    /** Type tabs and pinned folders together; also keeps [setTabOrder]'s order in step. */
+    suspend fun setBarOrder(keys: List<String>, types: List<DocTab>) = store.edit {
+        it[BAR_ORDER] = keys.joinToString(",")
+        it[TAB_ORDER] = types.joinToString(",") { t -> t.name }
+    }
+
     /** Saved order; tabs added in newer versions are appended at the end. */
     private fun parseTabOrder(value: String?): List<DocTab> {
         val saved = value.orEmpty().split(',').mapNotNull { n -> DocTab.entries.firstOrNull { it.name == n } }.distinct()
@@ -96,6 +102,7 @@ class SettingsRepository(context: Context) {
             },
             hapticsEnabled = this[HAPTICS] ?: defaults.hapticsEnabled,
             tabOrder = parseTabOrder(this[TAB_ORDER]),
+            barOrder = this[BAR_ORDER]?.split(',')?.filter { it.isNotBlank() }.orEmpty(),
             altSignature = this[ALT_SIGNATURE] ?: false,
             swipeRight = enumOrNull<SwipeAction>(this[SWIPE_RIGHT]) ?: defaults.swipeRight,
             swipeLeft = enumOrNull<SwipeAction>(this[SWIPE_LEFT]) ?: defaults.swipeLeft,
@@ -127,6 +134,7 @@ class SettingsRepository(context: Context) {
         val SORT_ASCENDING = booleanPreferencesKey("sort_ascending")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
         val TAB_ORDER = stringPreferencesKey("tab_order")
+        val BAR_ORDER = stringPreferencesKey("bar_order")
         val ALT_SIGNATURE = booleanPreferencesKey("alt_signature")
         val SWIPE_RIGHT = stringPreferencesKey("swipe_right")
         val SWIPE_LEFT = stringPreferencesKey("swipe_left")

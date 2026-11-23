@@ -88,6 +88,8 @@ data class HomeUiState(
     val pins: List<FolderEntry> = emptyList(),
     /** The pinned folder whose tab is open (instead of [selectedTab]), or null. */
     val selectedPin: String? = null,
+    /** The whole top bar in order: [DocTab]s and pinned folder ids (String). */
+    val barOrder: List<Any> = emptyList(),
 ) {
     val selectedPinEntry: FolderEntry? get() = selectedPin?.let { id -> pins.firstOrNull { it.folder.id == id } }
 
@@ -175,7 +177,7 @@ class HomeViewModel(
     private val refreshing = MutableStateFlow(false)
     private val selectedTab = MutableStateFlow(settings.value.defaultTab)
     private val sort = settings.map { it.sort }.distinctUntilChanged()
-    private val tabOrder = settings.map { it.tabOrder }.distinctUntilChanged()
+    private val tabOrder = settings.map { it.tabOrder to it.barOrder }.distinctUntilChanged()
     private var loadJob: Job? = null
 
     private val _query = MutableStateFlow("")
@@ -222,7 +224,7 @@ class HomeViewModel(
             scrollToTop,
             combine(shelf.data, selection, swipes, ::Triple),
             openFolderId,
-        ) { (lib, isRefreshing, tabs), (q, sortOption, order), scrollRequest, (shelfData, selected, swipe), folderId ->
+        ) { (lib, isRefreshing, tabs), (q, sortOption, orders), scrollRequest, (shelfData, selected, swipe), folderId ->
             val all = lib.all
             val sorted = if (q.isEmpty()) all else all.filter { it.name.contains(q, ignoreCase = true) }
             val byId = lib.byId
@@ -231,7 +233,9 @@ class HomeViewModel(
             val pins = folders.filter { it.folder.pinIcon != null }.map { e ->
                 if (q.isEmpty()) e else e.copy(documents = e.documents.filter { it.name.contains(q, ignoreCase = true) })
             }
+            val order = orders.first
             HomeUiState(
+                barOrder = barOrder(order, pins.map { it.folder.id }, orders.second),
                 pins = pins,
                 selectedPin = tabs.second?.takeIf { id -> pins.any { it.folder.id == id } },
                 starred = sorted.filter { it.id in shelfData.starred },
@@ -337,7 +341,7 @@ class HomeViewModel(
 
     /** Swipe across the middle of the list: next (+1) or previous (-1) tab in the user's order. */
     fun swipeTab(direction: Int) {
-        val order: List<Any> = settings.value.tabOrder + uiState.value.pins.map { it.folder.id }
+        val order: List<Any> = uiState.value.barOrder
         val current: Any = uiState.value.selectedPin ?: selectedTab.value
         when (val next = order.getOrNull(order.indexOf(current) + direction) ?: return) {
             is DocTab -> selectTab(next)
@@ -348,9 +352,10 @@ class HomeViewModel(
     /** Tab drag: started (press-and-hold), passed another tab, dropped. */
     fun onTabDragStart() = haptics.longPress()
     fun onTabDragSwap() = haptics.tabSwitch()
-    fun onTabDrop(order: List<DocTab>) {
+    fun onTabDrop(order: List<Any>) {
         haptics.confirm()
-        viewModelScope.launch { settingsRepository.setTabOrder(order) }
+        val keys = order.map { if (it is DocTab) it.name else "pin:$it" }
+        viewModelScope.launch { settingsRepository.setBarOrder(keys, order.filterIsInstance<DocTab>()) }
     }
 
     /** Shows cached counts at once, then reads the rest (PDFs and newest first). */
@@ -668,4 +673,23 @@ class HomeViewModel(
             }
         }
     }
+}
+
+/**
+ * The top bar's order from the saved keys; anything not saved yet (a new pin, a type missing from
+ * an older order) goes at the end, and keys for unpinned folders are skipped.
+ */
+private fun barOrder(types: List<DocTab>, pinIds: List<String>, saved: List<String>): List<Any> {
+    val out = ArrayList<Any>()
+    saved.forEach { key ->
+        if (key.startsWith("pin:")) {
+            val id = key.removePrefix("pin:")
+            if (id in pinIds && id !in out) out += id
+        } else {
+            types.firstOrNull { it.name == key }?.let { if (it !in out) out += it }
+        }
+    }
+    types.forEach { if (it !in out) out += it }
+    pinIds.forEach { if (it !in out) out += it }
+    return out
 }
