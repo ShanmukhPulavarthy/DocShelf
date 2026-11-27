@@ -64,9 +64,24 @@ class SettingsRepository(context: Context) {
     suspend fun importPrefs(json: org.json.JSONObject, clearFirst: Boolean = false) {
         store.edit { prefs ->
             if (clearFirst) prefs.asMap().keys.filter { it.name !in NOT_BACKED_UP }.forEach { prefs.remove(it) }
+            // Existing values by name: an entry whose type doesn't match is skipped, otherwise a
+            // reading of that key with the right type would crash the app at start.
+            val existing = prefs.asMap().mapKeys { it.key.name }
             json.keys().forEach { name ->
                 if (name in NOT_BACKED_UP) return@forEach
                 val e = json.optJSONObject(name) ?: return@forEach
+                val old = existing[name]
+                val typeOk = old == null || when (e.optString("t")) {
+                    "b" -> old is Boolean
+                    "i" -> old is Int
+                    "l" -> old is Long
+                    "f" -> old is Float
+                    "d" -> old is Double
+                    "s" -> old is String
+                    "ss" -> old is Set<*>
+                    else -> false
+                }
+                if (!typeOk) return@forEach
                 runCatching {
                     when (e.optString("t")) {
                         "b" -> prefs[booleanPreferencesKey(name)] = e.getBoolean("v")

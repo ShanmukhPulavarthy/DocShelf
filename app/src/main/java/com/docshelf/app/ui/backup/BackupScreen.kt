@@ -279,8 +279,8 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null) {
                             },
                         )
                         ListItem(
-                            headlineContent = { Text("Undo settings import", style = MaterialTheme.typography.titleMedium) },
-                            supportingContent = { Text(if (canUndo) "Put your settings back the way they were before the last import." else "Nothing to undo.") },
+                            headlineContent = { Text("Undo last import", style = MaterialTheme.typography.titleMedium) },
+                            supportingContent = { Text(if (canUndo) "Put your settings and folders back the way they were before you imported." else "Nothing to undo.") },
                             leadingContent = { Icon(painterResource(R.drawable.ic_history), contentDescription = null) },
                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                             modifier = Modifier.clickable(enabled = canUndo) {
@@ -288,7 +288,7 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null) {
                                     val ok = backup.undoSettings()
                                     canUndo = backup.canUndoSettings
                                     app.haptics.confirm()
-                                    snackbar.showSnackbar(if (ok) "Settings restored" else "Couldn't restore settings")
+                                    snackbar.showSnackbar(if (ok) "Restored how things were before the import" else "Couldn't undo everything")
                                 }
                             },
                         )
@@ -326,7 +326,7 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null) {
                         ) { useFolders = it }
                         if (useFolders) {
                             RadioRow("Add to my folders", !replace) { replace = false }
-                            RadioRow("Replace my folders", replace) { replace = true }
+                            RadioRow("Replace my folders (you can undo this)", replace) { replace = true }
                         }
                     }
                     busy?.let {

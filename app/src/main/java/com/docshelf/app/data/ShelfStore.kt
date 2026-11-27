@@ -45,6 +45,17 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
         d.copy(folders = (if (replace) emptyList() else d.folders) + folders)
     }
 
+    /** Saves the current folders (Undo for an import). */
+    fun snapshotTo(target: File) {
+        runCatching { file.copyTo(target, overwrite = true) }
+    }
+
+    /** Puts back the folders saved by [snapshotTo]; stars and open counts stay as they are now. */
+    fun restoreFoldersFrom(source: File) {
+        val saved = read(source)
+        change { d -> d.copy(folders = saved.folders) }
+    }
+
     /** Removes every folder that came from an imported backup. Returns how many. */
     fun removeImported(): Int {
         val n = _data.value.folders.count { it.importedFrom != null }
@@ -100,9 +111,9 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    private fun read(): ShelfData = runCatching {
-        if (!file.exists()) return ShelfData()
-        val json = JSONObject(file.readText())
+    private fun read(from: File = file): ShelfData = runCatching {
+        if (!from.exists()) return ShelfData()
+        val json = JSONObject(from.readText())
         val folders = json.optJSONArray("folders").objects().map { f ->
             Folder(
                 id = f.getString("id"),

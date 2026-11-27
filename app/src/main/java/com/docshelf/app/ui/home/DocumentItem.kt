@@ -686,8 +686,12 @@ fun Modifier.dragSelect(
         val edge = 72.dp.toPx()
         val maxSpeed = 22.dp.toPx()
         val slop = viewConfiguration.touchSlop
-        fun idAt(y: Float): Long? = listState.layoutInfo.visibleItemsInfo
-            .firstOrNull { y >= it.offset && y < it.offset + it.size }?.key as? Long
+        // Item offsets start after the list's top padding; pointer y starts at the list's edge.
+        fun idAt(y: Float): Long? {
+            val info = listState.layoutInfo
+            val yy = y - info.beforeContentPadding
+            return info.visibleItemsInfo.firstOrNull { yy >= it.offset && yy < it.offset + it.size }?.key as? Long
+        }
         fun PointerEvent.uptimeMillis(): Long = changes.maxOf { it.uptimeMillis }
         fun avgY(e: PointerEvent): Float? {
             val down = e.changes.filter { it.pressed }

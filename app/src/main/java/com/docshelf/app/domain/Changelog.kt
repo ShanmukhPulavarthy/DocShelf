@@ -12,6 +12,20 @@ data class Release(val version: String, val date: String, val changes: List<Chan
 /** Newest first; the first entry is the current version. Add one for every new APK (CLAUDE.md). */
 val Changelog: List<Release> = listOf(
     Release(
+        "3.5", "November 2026",
+        listOf(
+            Change("Backup and sharing", "Save your settings and folders to a file and restore them anytime. Send chosen folders to a friend: their DocShelf finds the same files by fingerprint, even when they're named differently.", R.drawable.ic_backup),
+            Change("A real PDF preview", "Pages scroll like a proper viewer, with pinch to zoom, a page scrubber on the side and an Open button. Hold a PDF's icon anywhere, even while selecting or renaming.", R.drawable.ic_doc_pdf),
+            Change("On your home screen", "Add any file or folder to your home screen as its own icon, straight from its menu.", R.drawable.ic_add_home),
+            Change("Discover DocShelf", "A new Features page shows everything DocShelf can do, and a short summary like this one appears after each update.", R.drawable.ic_palette),
+            Change("Random font", "Roll the dice on the Fonts tab to open a font at random; back in DocShelf, its card lights up.", R.drawable.ic_dice),
+            Change("Haptics for more phones", "Feel no taps? Turn on Compatible haptics in Settings, made for phones like realme.", R.drawable.ic_vibration),
+            Change("Smoother selecting", "Two fingers select from the very first touch on every screen, three-finger screenshots no longer select files, and the selection bar adapts to your shake action.", R.drawable.ic_select_all),
+            Change("Cleaner layouts", "A compact folder header, a floating sort bar, softly fading edges, settings that look alike, centred symbols and smoother menus.", R.drawable.ic_star),
+            Change("Reliable buttons", "The New folder button always answers your tap now.", R.drawable.ic_check),
+        ),
+    ),
+    Release(
         "3.1", "November 2026",
         listOf(
             Change("Your wallpaper, your colours", "On Xiaomi, Redmi and Poco phones, DocShelf now builds its colours from your wallpaper instead of the fixed blue the system provides. Choose in Settings → Wallpaper colours.", R.drawable.ic_auto_mode),

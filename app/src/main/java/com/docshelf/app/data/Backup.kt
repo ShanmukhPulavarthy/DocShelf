@@ -35,7 +35,10 @@ import org.json.JSONObject
  */
 class Backup(private val app: DocShelfApp) {
     private val resolver: ContentResolver = app.contentResolver
+    // Undo points, written by the first import after the last undo, so a second import never
+    // replaces your originals with the first backup's values.
     private val undoFile = File(app.filesDir, "settings_before_import.json")
+    private val undoFolders = File(app.filesDir, "folders_before_import.json")
 
     data class ExportOptions(
         val settings: Boolean,
@@ -103,7 +106,9 @@ class Backup(private val app: DocShelfApp) {
     /** A copy in the app's cache for sharing straight to another app. */
     suspend fun shareFile(text: String, name: String): File = withContext(Dispatchers.IO) {
         val dir = File(app.cacheDir, "share").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
+        // Only clear old shares: an app may still be reading the last one.
+        val hourAgo = System.currentTimeMillis() - 60 * 60 * 1000
+        dir.listFiles()?.filter { it.lastModified() < hourAgo }?.forEach { it.delete() }
         File(dir, name).apply { writeText(text) }
     }
 
@@ -137,7 +142,7 @@ class Backup(private val app: DocShelfApp) {
         val json = preview.json
         var settingsDone = false
         if (settings && preview.hasSettings) {
-            undoFile.writeText(settingsWithIcon().toString())
+            if (!undoFile.exists()) undoFile.writeText(settingsWithIcon().toString())
             applySettings(json.getJSONObject("settings"), clearFirst = false)
             settingsDone = true
         }
@@ -145,6 +150,7 @@ class Backup(private val app: DocShelfApp) {
         var total = 0
         var count = 0
         if (folders) {
+            if (!undoFolders.exists()) app.shelf.snapshotTo(undoFolders)
             val arr = json.optJSONArray("folders") ?: JSONArray()
             val docs = app.documentRepository.loadDocuments()
             val bySize: Map<Long, List<Document>> = docs.groupBy { it.sizeBytes }
@@ -200,13 +206,21 @@ class Backup(private val app: DocShelfApp) {
         ImportResult(count, matched, total, settingsDone)
     }
 
-    val canUndoSettings: Boolean get() = undoFile.exists()
+    /** True while there's an import to undo (settings and/or folders). */
+    val canUndoSettings: Boolean get() = undoFile.exists() || undoFolders.exists()
 
-    /** Puts back the settings from before the last import. */
+    /** Puts back the settings and folders from before the first import since the last undo. */
     suspend fun undoSettings(): Boolean = withContext(Dispatchers.IO) {
-        if (!undoFile.exists()) return@withContext false
-        val ok = runCatching { applySettings(JSONObject(undoFile.readText()), clearFirst = true) }.isSuccess
-        if (ok) undoFile.delete()
+        var ok = true
+        if (undoFile.exists()) {
+            ok = runCatching { applySettings(JSONObject(undoFile.readText()), clearFirst = true) }.isSuccess
+            if (ok) undoFile.delete()
+        }
+        if (undoFolders.exists()) {
+            val restored = runCatching { app.shelf.restoreFoldersFrom(undoFolders) }.isSuccess
+            if (restored) undoFolders.delete()
+            ok = ok && restored
+        }
         ok
     }
 
