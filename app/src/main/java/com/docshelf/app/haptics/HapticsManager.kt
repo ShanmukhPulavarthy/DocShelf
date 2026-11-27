@@ -215,7 +215,7 @@ class HapticsManager(context: Context) {
         }
         // Compatible haptics: the phone didn't confirm support, but its predefined crisp
         // effects usually still exist (realme answers "unknown"). Never on "no".
-        if (compatible) {
+        if (compatible && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { // createPredefined is API 29+
             val unsupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 v.areEffectsSupported(cue.predefined).firstOrNull() == Vibrator.VIBRATION_EFFECT_SUPPORT_NO
             if (!unsupported) return Resolved(VibrationEffect.createPredefined(cue.predefined), Kind.Predefined)
