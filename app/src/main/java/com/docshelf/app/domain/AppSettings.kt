@@ -109,6 +109,8 @@ data class AppSettings(
     /** The whole top bar's order: DocTab names and "pin:<folder id>". Empty = types, then pins. */
     val barOrder: List<String> = emptyList(),
     val colorSource: ColorSource = ColorSource.Auto,
+    /** Dice button on the Fonts tab: opens a random font. */
+    val randomFont: Boolean = true,
 )
 
 /** Where Material You colours come from. */

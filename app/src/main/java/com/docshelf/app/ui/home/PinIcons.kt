@@ -38,7 +38,6 @@ val PinIcons: List<Pair<String, Int>> = listOf(
     "presentation" to R.drawable.ic_pin_presentation,
     "bulb" to R.drawable.ic_pin_bulb,
     // Maths and sciences (Applied Maths, Physics, Chemistry)
-    "function" to R.drawable.ic_pin_function,
     "sigma" to R.drawable.ic_pin_sigma,
     "pi" to R.drawable.ic_pin_pi,
     "calculator" to R.drawable.ic_pin_calculator,
@@ -76,7 +75,9 @@ val PinIcons: List<Pair<String, Int>> = listOf(
 
 /** Unknown keys (e.g. from a newer version) fall back to the folder symbol. */
 @DrawableRes
-fun pinIconRes(key: String?): Int = PinIcons.firstOrNull { it.first == key }?.second ?: R.drawable.ic_folder
+fun pinIconRes(key: String?): Int =
+    // "function" was removed in 3.5 (it looked just like Σ); folders that used it show Σ.
+    PinIcons.firstOrNull { it.first == (if (key == "function") "sigma" else key) }?.second ?: R.drawable.ic_folder
 
 /** Choose a symbol and pin the folder to the top bar; or unpin it. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -96,7 +97,7 @@ fun PinFolderDialog(folder: Folder, onPin: (String) -> Unit, onUnpin: () -> Unit
                 )
                 FlowRow(
                     Modifier.fillMaxWidth().padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, androidx.compose.ui.Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     PinIcons.forEach { (key, res) ->
@@ -113,7 +114,7 @@ fun PinFolderDialog(folder: Folder, onPin: (String) -> Unit, onUnpin: () -> Unit
             }
         },
         confirmButton = {
-            TextButton(onClick = { onPin(chosen) }, shapes = ButtonDefaults.shapes()) {
+            androidx.compose.material3.Button(onClick = { onPin(chosen) }, shapes = ButtonDefaults.shapes()) {
                 Text(if (folder.pinIcon == null) "Pin" else "Save")
             }
         },

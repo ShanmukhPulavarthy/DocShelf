@@ -147,7 +147,30 @@ fun SettingsScreen(
             item {
                 ThemeOptions(selected = settings.themeMode, onSelect = viewModel::selectTheme)
             }
-            item { ColorSourceSetting(settings.colorSource, viewModel::onMenuOpen, viewModel::setColorSource) }
+            item {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        ChoiceRow(
+                            icon = R.drawable.ic_auto_mode,
+                            title = "Wallpaper colours",
+                            value = settings.colorSource,
+                            options = com.docshelf.app.domain.ColorSource.entries,
+                            label = { it.label },
+                            note = if (com.docshelf.app.ui.theme.WallpaperScheme.systemPaletteUnreliable) {
+                                "Automatic uses DocShelf's own palette on this phone, because its system palette ignores the wallpaper."
+                            } else {
+                                "Automatic uses Android's palette on this phone, the same one other apps use."
+                            },
+                            onOpen = viewModel::onMenuOpen,
+                            onSelect = viewModel::setColorSource,
+                        )
+                    }
+                }
+            }
             item { SectionHeader("Home screen") }
             item {
                 HomeScreenSettings(
@@ -160,6 +183,8 @@ fun SettingsScreen(
                     onSearchOnStart = viewModel::setSearchOnStart,
                     pdfThumbnails = settings.pdfThumbnails,
                     onPdfThumbnails = viewModel::setPdfThumbnails,
+                    randomFont = settings.randomFont,
+                    onRandomFont = viewModel::setRandomFont,
                 )
             }
             item { SectionHeader("App icon") }
@@ -193,11 +218,32 @@ fun SettingsScreen(
                     onChange = viewModel::setApkSwipe,
                 )
             }
-            item { SectionHeader("Select many files") }
-            item { DragSelectSetting(settings.dragSelect, viewModel::onMenuOpen, viewModel::setDragSelect) }
-            item { SectionHeader("Shake") }
+            item { SectionHeader("Gestures") }
             item {
-                ShakeSetting(settings.shakeAction, viewModel::onMenuOpen, viewModel::setShakeAction)
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        ChoiceRow(
+                            icon = R.drawable.ic_select_all,
+                            title = "Drag to select",
+                            value = settings.dragSelect,
+                            options = com.docshelf.app.domain.DragSelect.entries,
+                            label = { it.label },
+                            note = "Slide over files to select them all in one go. Start on a selected file to unselect.",
+                            onOpen = viewModel::onMenuOpen,
+                            onSelect = viewModel::setDragSelect,
+                        )
+                        ChoiceRow(
+                            icon = R.drawable.ic_vibration,
+                            title = "Shake with files selected",
+                            value = settings.shakeAction,
+                            options = ShakeAction.entries,
+                            label = { it.label },
+                            note = "Works only while files are selected; the motion sensor stays off the rest of the time.",
+                            onOpen = viewModel::onMenuOpen,
+                            onSelect = viewModel::setShakeAction,
+                        )
+                    }
+                }
             }
             item { SectionHeader("Swipe areas") }
             item {
@@ -672,6 +718,8 @@ private fun HomeScreenSettings(
     onSearchOnStart: (Boolean) -> Unit,
     pdfThumbnails: Boolean,
     onPdfThumbnails: (Boolean) -> Unit,
+    randomFont: Boolean,
+    onRandomFont: (Boolean) -> Unit,
 ) {
     var tabMenu by remember { mutableStateOf(false) }
     var typesDialog by remember { mutableStateOf(false) }
@@ -740,6 +788,14 @@ private fun HomeScreenSettings(
                 trailingContent = { Switch(checked = pdfThumbnails, onCheckedChange = onPdfThumbnails) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.clickable { onPdfThumbnails(!pdfThumbnails) },
+            )
+            ListItem(
+                headlineContent = { Text("Random font button", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = { Text("A dice above New folder on the Fonts tab opens a font at random. When you come back, the list shows where it is.") },
+                leadingContent = { Icon(painterResource(R.drawable.ic_dice), contentDescription = null) },
+                trailingContent = { Switch(checked = randomFont, onCheckedChange = onRandomFont) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.clickable { onRandomFont(!randomFont) },
             )
         }
     }
@@ -867,144 +923,76 @@ private fun SwipeAreaSettings(
     }
 }
 
-@Composable
-private fun ShakeSetting(value: ShakeAction, onOpen: () -> Unit, onSelect: (ShakeAction) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Box {
-            ListItem(
-                headlineContent = { Text("Shake with files selected", style = MaterialTheme.typography.titleMedium) },
-                supportingContent = {
-                    Text(
-                        "${value.label}. Works only while files are selected; the motion sensor stays off the rest of the time.",
-                    )
-                },
-                leadingContent = { Icon(painterResource(R.drawable.ic_vibration), contentDescription = null) },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.clickable {
-                    onOpen()
-                    open = true
-                },
-            )
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                offset = DpOffset(56.dp, 0.dp),
-                shape = RoundedCornerShape(20.dp),
-            ) {
-                ShakeAction.entries.forEach { action ->
-                    DropdownMenuItem(
-                        text = { Text(action.label) },
-                        trailingIcon = if (action == value) {
-                            { Icon(painterResource(R.drawable.ic_check), contentDescription = "Current") }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            open = false
-                            if (action != value) onSelect(action)
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
 
+/**
+ * One setting with a few choices, in the same style as every other row: the current choice is
+ * shown underneath, and tapping opens a dialog with radio buttons.
+ */
 @Composable
-private fun DragSelectSetting(value: com.docshelf.app.domain.DragSelect, onOpen: () -> Unit, onSelect: (com.docshelf.app.domain.DragSelect) -> Unit) {
+private fun <T> ChoiceRow(
+    @androidx.annotation.DrawableRes icon: Int,
+    title: String,
+    value: T,
+    options: List<T>,
+    label: (T) -> String,
+    note: String?,
+    onOpen: () -> Unit,
+    onSelect: (T) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Box {
-            ListItem(
-                headlineContent = { Text("Drag to select", style = MaterialTheme.typography.titleMedium) },
-                supportingContent = {
-                    Text(
-                        "${value.label}. Slide over the files you want without lifting your finger. " +
-                            "Start on a file that's already selected to unselect instead.",
-                    )
-                },
-                leadingContent = { Icon(painterResource(R.drawable.ic_select_all), contentDescription = null) },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.clickable {
-                    onOpen()
-                    open = true
-                },
-            )
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                offset = DpOffset(56.dp, 0.dp),
-                shape = RoundedCornerShape(20.dp),
-            ) {
-                com.docshelf.app.domain.DragSelect.entries.forEach { mode ->
-                    DropdownMenuItem(
-                        text = { Text(mode.label) },
-                        trailingIcon = if (mode == value) {
-                            { Icon(painterResource(R.drawable.ic_check), contentDescription = "Current") }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            open = false
-                            if (mode != value) onSelect(mode)
-                        },
-                    )
+    ListItem(
+        headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        supportingContent = { Text(label(value)) },
+        leadingContent = { Icon(painterResource(icon), contentDescription = null) },
+        trailingContent = { Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null) },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.clickable {
+            onOpen()
+            open = true
+        },
+    )
+    if (open) {
+        var picked by remember { mutableStateOf(value) }
+        AlertDialog(
+            onDismissRequest = { open = false },
+            icon = { Icon(painterResource(icon), contentDescription = null) },
+            title = { Text(title) },
+            text = {
+                Column {
+                    if (note != null) {
+                        Text(
+                            note,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
+                    options.forEach { option ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { picked = option },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(selected = option == picked, onClick = { picked = option })
+                            Text(label(option), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColorSourceSetting(value: com.docshelf.app.domain.ColorSource, onOpen: () -> Unit, onSelect: (com.docshelf.app.domain.ColorSource) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val auto = if (com.docshelf.app.ui.theme.WallpaperScheme.systemPaletteUnreliable) "from the wallpaper on this phone" else "Android's palette on this phone"
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.padding(top = 8.dp),
-    ) {
-        Box {
-            ListItem(
-                headlineContent = { Text("Wallpaper colours", style = MaterialTheme.typography.titleMedium) },
-                supportingContent = {
-                    Text(
-                        when (value) {
-                            com.docshelf.app.domain.ColorSource.Auto -> "Automatic: $auto. Some phones give apps a fixed palette that ignores your wallpaper."
-                            com.docshelf.app.domain.ColorSource.System -> "Android's palette, the same one other apps use."
-                            com.docshelf.app.domain.ColorSource.Wallpaper -> "DocShelf makes its own palette from your wallpaper's main colour."
-                        },
-                    )
-                },
-                leadingContent = { Icon(painterResource(R.drawable.ic_auto_mode), contentDescription = null) },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.clickable {
-                    onOpen()
-                    open = true
-                },
-            )
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                offset = DpOffset(56.dp, 0.dp),
-                shape = RoundedCornerShape(20.dp),
-            ) {
-                com.docshelf.app.domain.ColorSource.entries.forEach { source ->
-                    DropdownMenuItem(
-                        text = { Text(source.label) },
-                        trailingIcon = if (source == value) {
-                            { Icon(painterResource(R.drawable.ic_check), contentDescription = "Current") }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            open = false
-                            if (source != value) onSelect(source)
-                        },
-                    )
-                }
-            }
-        }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        open = false
+                        if (picked != value) onSelect(picked)
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("Done") }
+            },
+            dismissButton = {
+                TextButton(onClick = { open = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            },
+        )
     }
 }

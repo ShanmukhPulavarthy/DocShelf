@@ -66,6 +66,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setPdfThumbnails(on: Boolean) = store.edit { it[PDF_THUMBNAILS] = on }
 
+    suspend fun setRandomFont(on: Boolean) = store.edit { it[RANDOM_FONT] = on }
+
     suspend fun setDragSelect(mode: com.docshelf.app.domain.DragSelect) = store.edit { it[DRAG_SELECT] = mode.name }
 
     suspend fun setColorSource(source: com.docshelf.app.domain.ColorSource) = store.edit { it[COLOR_SOURCE] = source.name }
@@ -123,6 +125,7 @@ class SettingsRepository(context: Context) {
             dragSelect = enumOrNull<com.docshelf.app.domain.DragSelect>(this[DRAG_SELECT]) ?: defaults.dragSelect,
             searchOnStart = this[SEARCH_ON_START] ?: defaults.searchOnStart,
             pdfThumbnails = this[PDF_THUMBNAILS] ?: defaults.pdfThumbnails,
+            randomFont = this[RANDOM_FONT] ?: defaults.randomFont,
             allDocsTypes = this[ALL_DOCS_TYPES]?.split(',')?.mapNotNull { enumOrNull<DocType>(it) }?.toSet()
                 ?: defaults.allDocsTypes,
         )
@@ -155,5 +158,6 @@ class SettingsRepository(context: Context) {
         val DRAG_SELECT = stringPreferencesKey("drag_select")
         val SEARCH_ON_START = booleanPreferencesKey("search_on_start")
         val PDF_THUMBNAILS = booleanPreferencesKey("pdf_thumbnails")
+        val RANDOM_FONT = booleanPreferencesKey("random_font")
     }
 }

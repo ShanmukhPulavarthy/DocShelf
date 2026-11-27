@@ -87,6 +87,11 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setSearchOnStart(on) }
     }
 
+    fun setRandomFont(on: Boolean) {
+        haptics.menuAction()
+        viewModelScope.launch { repository.setRandomFont(on) }
+    }
+
     fun setPdfThumbnails(on: Boolean) {
         haptics.menuAction()
         viewModelScope.launch { repository.setPdfThumbnails(on) }

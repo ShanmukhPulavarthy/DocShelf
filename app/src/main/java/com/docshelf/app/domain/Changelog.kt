@@ -17,7 +17,7 @@ val Changelog: List<Release> = listOf(
             Change("Your wallpaper, your colours", "On Xiaomi, Redmi and Poco phones, DocShelf now builds its colours from your wallpaper instead of the fixed blue the system provides. Choose in Settings → Wallpaper colours.", R.drawable.ic_auto_mode),
             Change("Arrange pinned folders", "Pinned folder tabs can be dragged anywhere in the top bar, just like document types.", R.drawable.ic_pin_cap),
             Change("Pinned at a glance", "Pinned folders show their symbol on their card in Folders.", R.drawable.ic_folder),
-            Change("Symbols for every subject", "37 symbols, grouped for maths and sciences, humanities like Professional Communication and Ethics, core engineering and computing.", R.drawable.ic_pin_speech),
+            Change("More folder symbols", "Many more symbols for pinned folders, neatly grouped by topic.", R.drawable.ic_pin_speech),
             Change("Widget fixed", "The home-screen widget now lists your files on every launcher.", R.drawable.ic_doc_all),
             Change("Steadier tab dragging", "Dragged tabs no longer leave a shadow flickering behind in light mode.", R.drawable.ic_check),
         ),

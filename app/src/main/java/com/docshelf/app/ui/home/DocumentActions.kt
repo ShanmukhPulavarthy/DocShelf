@@ -91,6 +91,8 @@ fun RenameDialog(
     existing: (String) -> Document?,
     /** Shows that other file as its real card, with all its actions underneath. */
     clashCard: @Composable (Document) -> Unit,
+    /** The file's own card at the top (hold a PDF's icon to preview it). */
+    header: (@Composable () -> Unit)? = null,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
     /** Batch rename: (this file's number, how many). Null for a single file. */
@@ -116,11 +118,15 @@ fun RenameDialog(
         title = { Text(if (step == null) "Rename" else "Rename ${step.first} of ${step.second}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Now: ${document.name}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (header != null) {
+                    header()
+                } else {
+                    Text(
+                        "Now: ${document.name}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 OutlinedTextField(
                     value = value,
                     // One line in the file name, but wrapped on screen so nothing is hidden.

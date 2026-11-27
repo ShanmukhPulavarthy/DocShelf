@@ -81,6 +81,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.TextField
@@ -347,19 +348,22 @@ fun FoldersContent(
             SuggestionCard(it, { onApprove(it) }, { onDismiss(it) }, Modifier.animateItem())
         }
     }
-    val shown = menu
+    // Keep the last folder and position while the menu fades out: resetting them made the
+    // closing menu jump to the corner and collapse.
+    var shown by remember { mutableStateOf(menu) }
+    if (menu != null) shown = menu
     val offset = with(density) {
         shown?.second?.let { DpOffset(it.x.toDp(), (it.y - gridHeight).toDp()) } ?: DpOffset.Zero
     }
     DropdownMenu(
-        expanded = shown != null,
+        expanded = menu != null,
         onDismissRequest = { menu = null },
         offset = offset,
         shape = RoundedCornerShape(20.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        if (shown != null) {
-            val folder = shown.first
+        shown?.let { current ->
+            val folder = current.first
             Text(
                 folder.name,
                 style = MaterialTheme.typography.labelLarge,
@@ -590,40 +594,62 @@ fun FolderDetail(
     }
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.statusBarsPadding()) {
-            // Same place and shape as the home search bar; back button on its left.
+            // One compact top bar (standard Material layout): back · name and details · search · menu.
+            // Search opens in place of the name when you tap its icon.
+            var searching by remember(folder.id) { mutableStateOf(false) }
+            val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             Row(
-                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 2.dp).heightIn(min = 64.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
+                IconButton(onClick = { if (searching) { searching = false; query = "" } else onBack() }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = if (searching) "Close search" else "Back")
                 }
-                TextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search in ${folder.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-                    trailingIcon = if (query.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { query = "" }, shapes = IconButtonDefaults.shapes()) {
-                                Icon(painterResource(R.drawable.ic_close), "Clear search")
+                if (searching) {
+                    TextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search in ${folder.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { query = "" }, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(painterResource(R.drawable.ic_close), "Clear search")
+                                }
                             }
-                        }
-                    } else {
-                        null
-                    },
-                    singleLine = true,
-                    shape = CircleShape,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                )
+                        } else {
+                            null
+                        },
+                        singleLine = true,
+                        shape = CircleShape,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp).focusRequester(searchFocus),
+                    )
+                    LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
+                } else {
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                        Text(folder.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            buildString {
+                                append("${entry.documents.size} ${if (entry.documents.size == 1) "file" else "files"}")
+                                if (folder.isSmart) append(" · ").append(folder.keywords.joinToString(", "))
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = { searching = true }, shapes = IconButtonDefaults.shapes()) {
+                        Icon(painterResource(R.drawable.ic_search), contentDescription = "Search in ${folder.name}")
+                    }
+                }
                 Box {
                     IconButton(onClick = { menu = true }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "Folder options")
@@ -654,19 +680,6 @@ fun FolderDetail(
                             },
                         )
                     }
-                }
-            }
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp)) {
-                Text(folder.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "${entry.documents.size} ${if (entry.documents.size == 1) "file" else "files"}" +
-                        if (folder.isSmart) " · smart folder" else "",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (folder.isSmart) {
-                    Spacer(Modifier.height(6.dp))
-                    KeywordChips(folder.keywords)
                 }
             }
             if (typeTabs.size > 2) {

@@ -67,6 +67,7 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.withTimeoutOrNull
 import com.docshelf.app.domain.DragSelect
+import com.docshelf.app.domain.ShakeAction
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -126,6 +127,8 @@ class DocumentListController(
     /** Drag select replaces the whole selection with this set. */
     val onSetSelection: (Set<Long>) -> Unit = {},
     val dragSelect: DragSelect = DragSelect.Both,
+    /** A card that glows briefly (the random font you just came back from). */
+    val highlightId: Long? = null,
     /** Settings → PDF thumbnails: first page on PDF cards. */
     val pdfThumbnails: Boolean = false,
     val pdfThumbnail: suspend (Document) -> android.graphics.Bitmap? = { null },
@@ -275,7 +278,11 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
     val iconSquish by animateFloatAsState(if (pressed && apkIcon && !selected) 0.9f else 1f, motion.fastSpatialSpec(), label = "iconSquish")
     val flip by animateFloatAsState(if (selected) 180f else 0f, motion.defaultSpatialSpec(), label = "iconFlip")
     val container by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        when {
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            document.id == c.highlightId -> MaterialTheme.colorScheme.tertiaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        },
         motion.defaultEffectsSpec(),
         label = "cardColor",
     )
@@ -348,7 +355,8 @@ private fun DocumentCard(document: Document, c: DocumentListController, key: Str
                             interactionSource = remember { MutableInteractionSource() },
                             indication = ripple(bounded = false, radius = 26.dp),
                             onLongClickLabel = if (isPdf) "Preview" else null,
-                            onLongClick = if (isPdf && !c.isSelecting) ({ c.onPreview(document) }) else null,
+                            // Works while selecting too: the icon's tap selects, its hold previews.
+                            onLongClick = if (isPdf) ({ c.onPreview(document) }) else null,
                             onClick = { c.onToggleSelect(document) },
                         )
                         .semantics {
@@ -553,6 +561,8 @@ fun SelectionBar(
     /** Copy the files to a folder picked in Android's file picker. */
     onCopy: () -> Unit,
     modifier: Modifier = Modifier,
+    /** What shaking does; that action moves into ⋮ and Rename takes its place on the bar. */
+    shakeAction: ShakeAction = ShakeAction.Off,
 ) {
     var more by remember { mutableStateOf(false) }
     Surface(
@@ -578,45 +588,45 @@ fun SelectionBar(
                 autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.titleMedium.fontSize),
                 modifier = Modifier.weight(1f).padding(start = 2.dp),
             )
-            IconButton(onClick = onStar, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
-                Icon(
-                    painterResource(if (allStarred) R.drawable.ic_star else R.drawable.ic_star_border),
-                    contentDescription = if (allStarred) "Unstar" else "Star",
-                    tint = if (allStarred) StarAmber else MaterialTheme.colorScheme.onSecondaryContainer,
-                )
+            // Four actions on the bar, the rest in ⋮. The one you already do by shaking moves into
+            // ⋮ and Rename takes its place, so the bar never repeats what shake does.
+            val starAct = BarAction("star", if (allStarred) R.drawable.ic_star else R.drawable.ic_star_border, if (allStarred) "Unstar" else "Star", onStar, if (allStarred) StarAmber else null)
+            val folderAct = BarAction("folder", R.drawable.ic_create_new_folder, "Add to folder", onAddToFolder)
+            val shareAct = BarAction("share", R.drawable.ic_share, "Share", onShare)
+            val deleteAct = BarAction("delete", R.drawable.ic_delete, "Delete", onDelete)
+            val renameAct = onRename?.let { BarAction("rename", R.drawable.ic_edit, if (count > 1) "Rename one by one" else "Rename", it) }
+            val shaken = when (shakeAction) {
+                ShakeAction.Delete -> "delete"
+                ShakeAction.Share -> "share"
+                ShakeAction.Star -> "star"
+                ShakeAction.AddToFolder -> "folder"
+                else -> null
             }
-            IconButton(onClick = onAddToFolder, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_create_new_folder), contentDescription = "Add to folder")
+            val primary = listOf(starAct, folderAct, shareAct, deleteAct)
+            val onBar = if (shaken != null && renameAct != null) primary.map { if (it.key == shaken) renameAct else it } else primary
+            val inMenu = buildList {
+                add(BarAction("all", R.drawable.ic_select_all, "Select all", onSelectAll))
+                if (renameAct != null && renameAct !in onBar) add(renameAct)
+                primary.filter { it !in onBar }.forEach { add(it) }
+                add(BarAction("copy", R.drawable.ic_copy, "Copy to…", onCopy))
             }
-            IconButton(onClick = onShare, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_share), contentDescription = "Share")
+            onBar.forEach { a ->
+                IconButton(onClick = a.onClick, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
+                    Icon(painterResource(a.icon), contentDescription = a.label, tint = a.tint ?: MaterialTheme.colorScheme.onSecondaryContainer)
+                }
             }
-            IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete")
-            }
-            // Less frequent actions, so the bar fits on every phone.
             Box {
                 IconButton(onClick = { more = true }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
                     Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "More actions")
                 }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }, shape = RoundedCornerShape(20.dp)) {
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Select all") },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_select_all), null) },
-                        onClick = { more = false; onSelectAll() },
-                    )
-                    if (onRename != null) {
+                    inMenu.forEach { a ->
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(if (count > 1) "Rename one by one" else "Rename") },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_edit), null) },
-                            onClick = { more = false; onRename() },
+                            text = { Text(a.label) },
+                            leadingIcon = { Icon(painterResource(a.icon), null, tint = a.tint ?: MaterialTheme.colorScheme.onSurfaceVariant) },
+                            onClick = { more = false; a.onClick() },
                         )
                     }
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Copy to…") },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_copy), null) },
-                        onClick = { more = false; onCopy() },
-                    )
                 }
             }
         }
@@ -677,6 +687,7 @@ fun Modifier.dragSelect(
         val slop = viewConfiguration.touchSlop
         fun idAt(y: Float): Long? = listState.layoutInfo.visibleItemsInfo
             .firstOrNull { y >= it.offset && y < it.offset + it.size }?.key as? Long
+        fun PointerEvent.uptimeMillis(): Long = changes.maxOf { it.uptimeMillis }
         fun avgY(e: PointerEvent): Float? {
             val down = e.changes.filter { it.pressed }
             return if (down.isEmpty()) null else down.map { it.position.y }.average().toFloat()
@@ -689,9 +700,10 @@ fun Modifier.dragSelect(
             // Phase 1: decide whether this gesture is a drag-select.
             val deadline = first.uptimeMillis + viewConfiguration.longPressTimeoutMillis
             var held = false
+            var lastTime = first.uptimeMillis
             while (!started) {
                 val event = if (hold && !held) {
-                    withTimeoutOrNull(deadline - first.uptimeMillis) { awaitPointerEvent(PointerEventPass.Initial) }
+                    withTimeoutOrNull((deadline - lastTime).coerceAtLeast(1L)) { awaitPointerEvent(PointerEventPass.Initial) }
                 } else {
                     awaitPointerEvent(PointerEventPass.Initial)
                 }
@@ -699,22 +711,26 @@ fun Modifier.dragSelect(
                     held = true
                     continue
                 }
-                if (event.changes.none { it.pressed }) return@awaitEachGesture
+                lastTime = event.changes.maxOf { it.uptimeMillis }
                 val pressed = event.changes.count { it.pressed }
-                if (twoFingers && pressed >= 2) {
+                if (pressed == 0) return@awaitEachGesture
+                // Three or more fingers: a system gesture (e.g. 3-finger screenshot), not ours.
+                if (pressed >= 3) return@awaitEachGesture
+                if (twoFingers && pressed == 2) {
+                    // Start right away, even if the first finger already moved a bit or the list
+                    // began to scroll: that used to cancel it on the home screen.
                     started = true
                     startY = avgY(event) ?: startY
                 } else if (pressed == 1) {
-                    val ch = event.changes.first { it.id == first.id || it.pressed }
-                    val moved = kotlin.math.abs(ch.position.y - first.position.y) > slop ||
-                        kotlin.math.abs(ch.position.x - first.position.x) > slop
-                    if (moved && held) {
+                    val ch = event.changes.firstOrNull { it.id == first.id } ?: event.changes.first { it.pressed }
+                    val dist = maxOf(kotlin.math.abs(ch.position.y - first.position.y), kotlin.math.abs(ch.position.x - first.position.x))
+                    if (held && dist > slop) {
                         started = true // hold, then slide
                         c().onMenuDismiss()
-                    } else if (moved && !held) {
-                        if (!twoFingers) return@awaitEachGesture // ordinary scroll or swipe
-                        // Keep watching briefly: the second finger often lands a moment later.
-                        if (event.changes.any { it.isConsumed }) return@awaitEachGesture
+                    } else if (!held && dist > slop * 4 && !twoFingers) {
+                        return@awaitEachGesture // ordinary scroll or swipe
+                    } else if (!held && dist > slop * 4 && event.uptimeMillis() - first.uptimeMillis > 250) {
+                        return@awaitEachGesture // a one-finger scroll; no second finger came
                     }
                 }
                 if (started) event.changes.forEach { it.consume() }
@@ -739,6 +755,10 @@ fun Modifier.dragSelect(
             try {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.changes.count { it.pressed } >= 3) {
+                        c().onSetSelection(base) // a 3-finger gesture after all: undo
+                        break
+                    }
                     val now = avgY(event) ?: break
                     event.changes.forEach { it.consume() } // the list doesn't scroll under the finger
                     y = now
@@ -762,3 +782,21 @@ private class DragSelectState {
     @Volatile var speed = 0f
     @Volatile var update: (() -> Unit)? = null
 }
+
+/** The file being renamed, as its card (no menu, no swipes); hold a PDF's icon to preview it. */
+@Composable
+fun RenameHeader(document: Document, c: DocumentListController) {
+    // Selection taps would change the selection behind the dialog, so they're switched off here.
+    val quiet = remember(c) {
+        DocumentListController(
+            pageInfo = c.pageInfo, selectedIds = emptySet(), starredIds = c.starredIds, currentFolder = null,
+            menuFor = null, swipe = c.swipe, apkInfo = c.apkInfo, onOpen = c.onOpen,
+            onLongPress = { _, _ -> }, onToggleStar = c.onToggleStar, onToggleSelect = {}, onMenuDismiss = {},
+            onAction = { _, _ -> }, onSwipe = { _, _ -> }, onSwipeThreshold = {},
+            pdfThumbnails = true, pdfThumbnail = c.pdfThumbnail, onPreview = c.onPreview,
+        )
+    }
+    DocumentCard(document, quiet, "rename${document.id}")
+}
+
+private data class BarAction(val key: String, @DrawableRes val icon: Int, val label: String, val onClick: () -> Unit, val tint: Color? = null)

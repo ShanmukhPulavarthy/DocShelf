@@ -1,5 +1,9 @@
 package com.docshelf.app.ui.home
 
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.SmallFloatingActionButton
+
 import androidx.compose.runtime.collectAsState
 
 import android.app.Activity
@@ -144,8 +148,22 @@ fun HomeScreen(
     var deleteFolderFor by remember { mutableStateOf<Folder?>(null) }
     var pinFolderFor by remember { mutableStateOf<Folder?>(null) }
     var previewFor by remember { mutableStateOf<Document?>(null) }
+    // One scroll state per tab (and pinned folder), kept while the home screen lives.
+    val listStates = remember { HashMap<Any, LazyListState>() }
+    val fontsListState: LazyListState? = listStates.getOrPut(DocTab.Fonts) { LazyListState() }
+    // Random font: glow its card for a moment when you come back to DocShelf.
+    var highlightPending by remember { mutableStateOf<Long?>(null) }
+    var highlightId by remember { mutableStateOf<Long?>(null) }
     val docShelf = LocalContext.current.applicationContext as com.docshelf.app.DocShelfApp
     val appSettings by docShelf.settings.collectAsState()
+    val foreground by docShelf.foregroundCount.collectAsState()
+    LaunchedEffect(foreground) {
+        val id = highlightPending ?: return@LaunchedEffect
+        highlightPending = null
+        highlightId = id
+        kotlinx.coroutines.delay(1_400)
+        highlightId = null
+    }
 
     // The "+" button shrinks to an icon while scrolling down and grows back when scrolling up.
     // Scrolling the list by hand also puts the keyboard away.
@@ -277,6 +295,7 @@ fun HomeScreen(
         onSetSelection = viewModel::setSelection,
         pdfThumbnails = appSettings.pdfThumbnails,
         dragSelect = appSettings.dragSelect,
+        highlightId = highlightId,
         pdfThumbnail = { doc -> docShelf.pdfPages.thumbnail(doc, thumbPx) },
         onPreview = { doc ->
             viewModel.onLongPress()
@@ -328,6 +347,7 @@ fun HomeScreen(
                 viewModel.onMenuAction()
                 deleteFor = viewModel.selectedDocuments().takeIf { it.isNotEmpty() }
             },
+            shakeAction = viewModel.shakeAction,
             onCopy = {
                 viewModel.onMenuAction()
                 copying = viewModel.selectedDocuments()
@@ -388,37 +408,6 @@ fun HomeScreen(
             modifier = Modifier.nestedScroll(fabScroll),
             snackbarHost = { if (state.openFolder == null) SnackbarHost(snackbarHost) },
             // Selection bar at the bottom, so selecting never pushes the list down.
-            floatingActionButton = {
-                // The "+" stays in place and only fades/shrinks while selecting (the selection bar
-                // floats over the bottom instead of pushing it), so it never jumps around.
-                val fabScale by animateFloatAsState(
-                    if (state.isSelecting) 0f else 1f,
-                    MaterialTheme.motionScheme.fastSpatialSpec(),
-                    label = "fabScale",
-                )
-                AnimatedVisibility(
-                    visible = showMain,
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = fabScale
-                        scaleY = fabScale
-                        alpha = fabScale
-                    },
-                    enter = scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
-                    exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
-                ) {
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            if (state.isSelecting) return@ExtendedFloatingActionButton
-                            focusManager.clearFocus()
-                            viewModel.onFabClick()
-                            folderForm = FolderForm.Create()
-                        },
-                        expanded = fabExpanded,
-                        icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
-                        text = { Text("New folder") },
-                    )
-                }
-            },
             topBar = {
                 Column(Modifier.statusBarsPadding()) {
                     if (access.isGranted) {
@@ -481,8 +470,70 @@ fun HomeScreen(
                     onFolderDragSwap = viewModel::onFolderDragSwap,
                     onReorderFolders = viewModel::reorderFolders,
                     onSwipeTab = viewModel::swipeTab,
+                    listStates = listStates,
                     onMenuAction = viewModel::onMenuAction,
                     modifier = contentModifier,
+                )
+            }
+        }
+
+        // "+ New folder" (and, on Fonts, the dice): drawn on the top layer of the screen, not inside
+        // the Scaffold, so taps on it can never fall through to the cards underneath.
+        val fabScale by animateFloatAsState(
+            if (state.isSelecting) 0f else 1f,
+            MaterialTheme.motionScheme.fastSpatialSpec(),
+            label = "fabScale",
+        )
+        if (showMain && state.openFolder == null && fabScale > 0.01f) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .zIndex(2f)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = 16.dp)
+                    .graphicsLayer {
+                        scaleX = fabScale
+                        scaleY = fabScale
+                        alpha = fabScale
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)
+                    },
+            ) {
+                AnimatedVisibility(
+                    visible = state.selectedTab == DocTab.Fonts && state.selectedPin == null && appSettings.randomFont &&
+                        state.documentsFor(DocTab.Fonts).isNotEmpty(),
+                    enter = scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
+                    exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
+                ) {
+                    SmallFloatingActionButton(
+                        onClick = {
+                            val fonts = state.documentsFor(DocTab.Fonts)
+                            if (fonts.isNotEmpty()) {
+                                val pick = fonts.random()
+                                viewModel.onFabClick()
+                                // Remember it: when you come back, the list is at this font and it glows.
+                                highlightPending = pick.id
+                                scope.launch { fontsListState?.scrollToItem(fonts.indexOf(pick).coerceAtLeast(0)) }
+                                onOpen(pick)
+                            }
+                        },
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_dice), contentDescription = "Open a random font")
+                    }
+                }
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        if (state.isSelecting) return@ExtendedFloatingActionButton
+                        focusManager.clearFocus()
+                        viewModel.onFabClick()
+                        folderForm = FolderForm.Create()
+                    },
+                    expanded = fabExpanded,
+                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                    text = { Text("New folder") },
                 )
             }
         }
@@ -624,6 +675,7 @@ fun HomeScreen(
             onSkip = if (batch) ({ viewModel.onMenuAction(); next() }) else null,
             validate = { viewModel.validateName(document, it) },
             existing = { viewModel.findNameClash(document, it) },
+            header = { RenameHeader(document, controller) },
             clashCard = { clash ->
                 ClashCard(clash, controller) { other, action ->
                     when (action) {
@@ -715,6 +767,7 @@ private fun TabContent(
     onFolderDragSwap: () -> Unit,
     onReorderFolders: (List<String>) -> Unit,
     onSwipeTab: (Int) -> Unit,
+    listStates: HashMap<Any, LazyListState>,
     onMenuAction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -753,7 +806,6 @@ private fun TabContent(
     }
     // One scroll state per tab, kept while the home screen lives: coming back to a tab
     // returns to where you left it instead of the top.
-    val listStates = remember { HashMap<Any, LazyListState>() }
     val gridState = rememberLazyGridState()
     val pullState = rememberPullToRefreshState()
     val motion = MaterialTheme.motionScheme
