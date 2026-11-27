@@ -124,6 +124,7 @@ private sealed interface FolderForm {
 fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenWhatsNew: () -> Unit = {},
+    onExportFolder: (String) -> Unit = {},
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
 ) {
     val access = rememberStorageAccessState()
@@ -481,6 +482,7 @@ fun HomeScreen(
                     onEditFolder = { folderForm = FolderForm.Edit(it) },
                     onPinFolder = { pinFolderFor = it },
                     onAddFolderToHome = ::addFolderToHome,
+                    onExportFolder = { onExportFolder(it.id) },
                     onDeleteFolder = { deleteFolderFor = it },
                     onApproveSuggestion = viewModel::approveSuggestion,
                     onDismissSuggestion = viewModel::dismissSuggestion,
@@ -608,6 +610,7 @@ fun HomeScreen(
                         onDelete = { deleteFolderFor = entry.folder },
                         onPin = { pinFolderFor = entry.folder },
                         onAddToHome = { addFolderToHome(entry.folder) },
+                        onExport = { onExportFolder(entry.folder.id) },
                         sort = state.sort,
                         onSort = viewModel::selectSort,
                                                 onTabTap = viewModel::onSwipeThreshold,
@@ -824,6 +827,7 @@ private fun TabContent(
     onEditFolder: (Folder) -> Unit,
     onPinFolder: (Folder) -> Unit,
     onAddFolderToHome: (Folder) -> Unit,
+    onExportFolder: (Folder) -> Unit,
     onDeleteFolder: (Folder) -> Unit,
     onApproveSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
     onDismissSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
@@ -937,6 +941,7 @@ private fun TabContent(
                         onEditFolder = onEditFolder,
                         onPinFolder = onPinFolder,
                         onAddToHome = onAddFolderToHome,
+                        onExport = onExportFolder,
                         onDeleteFolder = onDeleteFolder,
                         onMenuAction = onMenuAction,
                         onApprove = onApproveSuggestion,

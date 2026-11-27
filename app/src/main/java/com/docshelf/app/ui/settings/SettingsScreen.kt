@@ -107,6 +107,7 @@ fun SettingsScreen(
     onOpenTrash: () -> Unit,
     onOpenWhatsNew: () -> Unit,
     onOpenFeatures: () -> Unit,
+    onOpenBackup: () -> Unit,
     onOpenCleaner: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
@@ -286,6 +287,22 @@ fun SettingsScreen(
                         modifier = Modifier.clickable {
                             viewModel.onMenuOpen()
                             onOpenCleaner()
+                        },
+                    )
+                }
+            }
+            item { SectionHeader("Backup & sharing") }
+            item {
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    ListItem(
+                        headlineContent = { Text("Backup & sharing", style = MaterialTheme.typography.titleMedium) },
+                        supportingContent = { Text("Save your settings and folders, restore them, or send folders to a friend.") },
+                        leadingContent = { Icon(painterResource(R.drawable.ic_backup), contentDescription = null) },
+                        trailingContent = { Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.clickable {
+                            viewModel.onMenuOpen()
+                            onOpenBackup()
                         },
                     )
                 }

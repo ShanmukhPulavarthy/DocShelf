@@ -15,6 +15,8 @@ data class Folder(
     val createdMillis: Long = System.currentTimeMillis(),
     /** Symbol key when the folder is pinned as a tab in the top bar; null = not pinned. */
     val pinIcon: String? = null,
+    /** Set when the folder came from an imported backup (lets you remove imported folders). */
+    val importedFrom: String? = null,
 ) {
     val isSmart: Boolean get() = keywords.isNotEmpty()
 

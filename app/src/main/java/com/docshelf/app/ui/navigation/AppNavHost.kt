@@ -24,6 +24,8 @@ object Routes {
     const val WHATS_NEW = "whatsnew"
     const val CLEANER = "cleaner"
     const val FEATURES = "features"
+    const val BACKUP = "backup?folder={folder}"
+    fun backup(folder: String? = null) = if (folder == null) "backup" else "backup?folder=$folder"
 }
 
 /** Home ↔ Settings. Transitions also drive the predictive back gesture (Android 14+). */
@@ -46,6 +48,7 @@ fun AppNavHost() {
             HomeScreen(
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } },
                 onOpenWhatsNew = { nav.navigate(Routes.WHATS_NEW) { launchSingleTop = true } },
+                onExportFolder = { id -> nav.navigate(Routes.backup(id)) { launchSingleTop = true } },
             )
         }
         composable(Routes.SETTINGS) {
@@ -55,6 +58,7 @@ fun AppNavHost() {
                 onOpenCleaner = { nav.navigate(Routes.CLEANER) { launchSingleTop = true } },
                 onOpenWhatsNew = { nav.navigate(Routes.WHATS_NEW) { launchSingleTop = true } },
                 onOpenFeatures = { nav.navigate(Routes.FEATURES) { launchSingleTop = true } },
+                onOpenBackup = { nav.navigate(Routes.backup()) { launchSingleTop = true } },
             )
         }
         composable(Routes.CLEANER) {
@@ -62,6 +66,15 @@ fun AppNavHost() {
         }
         composable(Routes.WHATS_NEW) {
             WhatsNewScreen(onBack = { nav.popBackStack() })
+        }
+        composable(
+            Routes.BACKUP,
+            arguments = listOf(androidx.navigation.navArgument("folder") { nullable = true; defaultValue = null }),
+        ) { entry ->
+            com.docshelf.app.ui.backup.BackupScreen(
+                onBack = { nav.popBackStack() },
+                preselectFolder = entry.arguments?.getString("folder"),
+            )
         }
         composable(Routes.FEATURES) {
             com.docshelf.app.ui.settings.FeaturesScreen(onBack = { nav.popBackStack() })

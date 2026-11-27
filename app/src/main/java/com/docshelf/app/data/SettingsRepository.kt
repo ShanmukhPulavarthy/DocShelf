@@ -35,6 +35,54 @@ class SettingsRepository(context: Context) {
 
     suspend fun current(): AppSettings = settings.first()
 
+    // ---- Backup: every preference by name and type, so old and new versions understand each other ----
+
+    /** All settings as {"name": {"t": type, "v": value}}; per-phone keys are left out. */
+    suspend fun exportPrefs(): org.json.JSONObject {
+        val out = org.json.JSONObject()
+        store.data.first().asMap().forEach { (key, value) ->
+            if (key.name in NOT_BACKED_UP) return@forEach
+            val entry = when (value) {
+                is Boolean -> org.json.JSONObject().put("t", "b").put("v", value)
+                is Int -> org.json.JSONObject().put("t", "i").put("v", value)
+                is Long -> org.json.JSONObject().put("t", "l").put("v", value)
+                is Float -> org.json.JSONObject().put("t", "f").put("v", value.toDouble())
+                is Double -> org.json.JSONObject().put("t", "d").put("v", value)
+                is String -> org.json.JSONObject().put("t", "s").put("v", value)
+                is Set<*> -> org.json.JSONObject().put("t", "ss").put("v", org.json.JSONArray(value.map { it.toString() }))
+                else -> null
+            }
+            if (entry != null) out.put(key.name, entry)
+        }
+        return out
+    }
+
+    /**
+     * Writes settings from a backup. Keys this version doesn't know are kept (a newer DocShelf
+     * will use them); settings missing from an older backup stay as they are.
+     */
+    suspend fun importPrefs(json: org.json.JSONObject, clearFirst: Boolean = false) {
+        store.edit { prefs ->
+            if (clearFirst) prefs.asMap().keys.filter { it.name !in NOT_BACKED_UP }.forEach { prefs.remove(it) }
+            json.keys().forEach { name ->
+                if (name in NOT_BACKED_UP) return@forEach
+                val e = json.optJSONObject(name) ?: return@forEach
+                runCatching {
+                    when (e.optString("t")) {
+                        "b" -> prefs[booleanPreferencesKey(name)] = e.getBoolean("v")
+                        "i" -> prefs[androidx.datastore.preferences.core.intPreferencesKey(name)] = e.getInt("v")
+                        "l" -> prefs[androidx.datastore.preferences.core.longPreferencesKey(name)] = e.getLong("v")
+                        "f" -> prefs[androidx.datastore.preferences.core.floatPreferencesKey(name)] = e.getDouble("v").toFloat()
+                        "d" -> prefs[androidx.datastore.preferences.core.doublePreferencesKey(name)] = e.getDouble("v")
+                        "s" -> prefs[stringPreferencesKey(name)] = e.getString("v")
+                        "ss" -> prefs[androidx.datastore.preferences.core.stringSetPreferencesKey(name)] =
+                            e.getJSONArray("v").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+                    }
+                }
+            }
+        }
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) = store.edit { it[THEME] = mode.name }
 
     suspend fun setSort(sort: SortOption) = store.edit {
@@ -149,6 +197,8 @@ class SettingsRepository(context: Context) {
         val SORT_ASCENDING = booleanPreferencesKey("sort_ascending")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
         val TAB_ORDER = stringPreferencesKey("tab_order")
+        /** Per-phone values that a backup must not carry (folder ids, update tracking). */
+        val NOT_BACKED_UP = setOf("bar_order", "last_seen_version")
         val BAR_ORDER = stringPreferencesKey("bar_order")
         val ALT_SIGNATURE = booleanPreferencesKey("alt_signature")
         val SWIPE_RIGHT = stringPreferencesKey("swipe_right")

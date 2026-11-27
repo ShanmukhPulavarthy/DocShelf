@@ -40,6 +40,18 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
     }
 
     /** New folder order from a drag in the Folders tab. Unknown ids are ignored. */
+    /** Adds imported folders (already given fresh ids). [replace] removes all current folders first. */
+    fun importFolders(folders: List<Folder>, replace: Boolean) = change { d ->
+        d.copy(folders = (if (replace) emptyList() else d.folders) + folders)
+    }
+
+    /** Removes every folder that came from an imported backup. Returns how many. */
+    fun removeImported(): Int {
+        val n = _data.value.folders.count { it.importedFrom != null }
+        change { d -> d.copy(folders = d.folders.filter { it.importedFrom == null }) }
+        return n
+    }
+
     /** Pins the folder to the top bar with [icon], or unpins it (null). */
     fun setPin(id: String, icon: String?) = change { d ->
         d.copy(folders = d.folders.map { if (it.id == id) it.copy(pinIcon = icon) else it })
@@ -99,6 +111,7 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
                 docIds = f.optJSONArray("docIds").longs().toSet(),
                 createdMillis = f.optLong("created"),
                 pinIcon = f.optString("pin").ifEmpty { null },
+                importedFrom = f.optString("imported").ifEmpty { null },
             )
         }
         val opens = json.optJSONArray("opens").objects().associate {
@@ -124,6 +137,7 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
                         .put("docIds", JSONArray(f.docIds.toList()))
                         .put("created", f.createdMillis)
                         .apply { f.pinIcon?.let { put("pin", it) } }
+                        .apply { f.importedFrom?.let { put("imported", it) } }
                 },
             ),
         )
