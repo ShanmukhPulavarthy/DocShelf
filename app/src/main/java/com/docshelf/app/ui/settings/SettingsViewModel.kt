@@ -41,8 +41,8 @@ class SettingsViewModel(
         icons.set(icon)
     }
 
-    val hapticsSupported: Boolean = haptics.isSupported
-    val hapticsSource: HapticsSource = haptics.source
+    val hapticsSupported: Boolean get() = haptics.isSupported
+    val hapticsSource: HapticsSource get() = haptics.source
 
     fun selectTheme(mode: ThemeMode) {
         haptics.themeSelect()
@@ -85,6 +85,19 @@ class SettingsViewModel(
     fun setSearchOnStart(on: Boolean) {
         haptics.menuAction()
         viewModelScope.launch { repository.setSearchOnStart(on) }
+    }
+
+    fun setCompatibleHaptics(on: Boolean) {
+        viewModelScope.launch {
+            haptics.compatible = on // before saving, so Settings re-reads the new source
+            repository.setCompatibleHaptics(on)
+            haptics.menuAction() // felt right away with the new mode
+        }
+    }
+
+    fun setWhatsNewPopup(on: Boolean) {
+        haptics.menuAction()
+        viewModelScope.launch { repository.setWhatsNewPopup(on) }
     }
 
     fun setRandomFont(on: Boolean) {

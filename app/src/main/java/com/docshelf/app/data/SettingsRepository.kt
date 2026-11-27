@@ -68,6 +68,12 @@ class SettingsRepository(context: Context) {
 
     suspend fun setRandomFont(on: Boolean) = store.edit { it[RANDOM_FONT] = on }
 
+    suspend fun setCompatibleHaptics(on: Boolean) = store.edit { it[COMPAT_HAPTICS] = on }
+
+    suspend fun setWhatsNewPopup(on: Boolean) = store.edit { it[WHATS_NEW_POPUP] = on }
+
+    suspend fun setLastSeenVersion(code: Int) = store.edit { it[LAST_SEEN_VERSION] = code }
+
     suspend fun setDragSelect(mode: com.docshelf.app.domain.DragSelect) = store.edit { it[DRAG_SELECT] = mode.name }
 
     suspend fun setColorSource(source: com.docshelf.app.domain.ColorSource) = store.edit { it[COLOR_SOURCE] = source.name }
@@ -126,6 +132,9 @@ class SettingsRepository(context: Context) {
             searchOnStart = this[SEARCH_ON_START] ?: defaults.searchOnStart,
             pdfThumbnails = this[PDF_THUMBNAILS] ?: defaults.pdfThumbnails,
             randomFont = this[RANDOM_FONT] ?: defaults.randomFont,
+            compatibleHaptics = this[COMPAT_HAPTICS] ?: defaults.compatibleHaptics,
+            whatsNewPopup = this[WHATS_NEW_POPUP] ?: defaults.whatsNewPopup,
+            lastSeenVersion = this[LAST_SEEN_VERSION] ?: defaults.lastSeenVersion,
             allDocsTypes = this[ALL_DOCS_TYPES]?.split(',')?.mapNotNull { enumOrNull<DocType>(it) }?.toSet()
                 ?: defaults.allDocsTypes,
         )
@@ -159,5 +168,8 @@ class SettingsRepository(context: Context) {
         val SEARCH_ON_START = booleanPreferencesKey("search_on_start")
         val PDF_THUMBNAILS = booleanPreferencesKey("pdf_thumbnails")
         val RANDOM_FONT = booleanPreferencesKey("random_font")
+        val COMPAT_HAPTICS = booleanPreferencesKey("compatible_haptics")
+        val WHATS_NEW_POPUP = booleanPreferencesKey("whats_new_popup")
+        val LAST_SEEN_VERSION = androidx.datastore.preferences.core.intPreferencesKey("last_seen_version")
     }
 }

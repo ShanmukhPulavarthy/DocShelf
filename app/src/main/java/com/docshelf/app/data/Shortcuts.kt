@@ -36,6 +36,29 @@ object Shortcuts {
         }
     }
 
+    /**
+     * Puts a separate icon for a file or folder on the home screen (Android's standard "pin
+     * shortcut" request; the launcher asks the user to confirm). No background work at all: the
+     * icon just opens DocShelf at [target] ("open:<id>" or "folder:<id>").
+     * Returns false when the launcher doesn't support it.
+     */
+    fun pinToHome(context: Context, target: String, label: String, @DrawableRes icon: Int, background: Int = 0xFFEADDFF.toInt(), tint: Int = 0xFF4F378B.toInt()): Boolean =
+        runCatching {
+            if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return false
+            val info = ShortcutInfoCompat.Builder(context, "pin-$target")
+                .setShortLabel(label.take(24))
+                .setLongLabel(label.take(40))
+                .setIcon(IconCompat.createWithAdaptiveBitmap(adaptive(context, icon, background, tint)))
+                .setIntent(
+                    Intent(context, MainActivity::class.java)
+                        .setAction(ACTION)
+                        .putExtra(EXTRA_TARGET, target)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+                .build()
+            ShortcutManagerCompat.requestPinShortcut(context, info, null)
+        }.getOrDefault(false)
+
     private fun shortcut(context: Context, target: String, short: String, long: String, @DrawableRes icon: Int): ShortcutInfoCompat =
         ShortcutInfoCompat.Builder(context, target)
             .setShortLabel(short.take(24))
@@ -50,13 +73,13 @@ object Shortcuts {
             .build()
 
     /** The symbol in DocShelf purple on a light lavender adaptive-icon background. */
-    private fun adaptive(context: Context, @DrawableRes icon: Int): Bitmap {
+    private fun adaptive(context: Context, @DrawableRes icon: Int, background: Int = 0xFFEADDFF.toInt(), tint: Int = 0xFF4F378B.toInt()): Bitmap {
         val px = (108 * context.resources.displayMetrics.density).toInt()
         val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(0xFFEADDFF.toInt())
+        canvas.drawColor(background)
         val d = ContextCompat.getDrawable(context, icon)!!.mutate()
-        d.colorFilter = PorterDuffColorFilter(0xFF4F378B.toInt(), PorterDuff.Mode.SRC_IN)
+        d.colorFilter = PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN)
         val s = px * 40 / 108
         val o = (px - s) / 2
         d.setBounds(o, o, o + s, o + s)

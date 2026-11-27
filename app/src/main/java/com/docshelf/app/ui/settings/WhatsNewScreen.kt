@@ -126,7 +126,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.changeCards(release: 
 
 /** Cards in a group: big rounded corners at the top and bottom of the group, small in between. */
 @Composable
-private fun ChangeCard(change: Change, index: Int, count: Int) {
+internal fun ChangeCard(change: Change, index: Int, count: Int) {
     val big = 28.dp
     val small = 6.dp
     val shape = RoundedCornerShape(

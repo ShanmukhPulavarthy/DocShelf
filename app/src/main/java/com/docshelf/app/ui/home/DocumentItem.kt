@@ -475,6 +475,7 @@ private fun CompactMenu(document: Document, c: DocumentListController) {
             MenuRow(R.drawable.ic_close, "Remove from folder") { c.onAction(document, DocumentAction.RemoveFromFolder) }
         }
         MenuRow(R.drawable.ic_check, "Select") { c.onAction(document, DocumentAction.Select) }
+        MenuRow(R.drawable.ic_add_home, "Add to home screen") { c.onAction(document, DocumentAction.AddToHome) }
         MenuRow(R.drawable.ic_edit, "Rename") { c.onAction(document, DocumentAction.Rename) }
         MenuRow(R.drawable.ic_delete, "Delete", danger = true) { c.onAction(document, DocumentAction.Delete) }
     }

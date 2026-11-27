@@ -1,6 +1,9 @@
 package com.docshelf.app.ui.home
 
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.SmallFloatingActionButton
 
@@ -120,6 +123,7 @@ private sealed interface FolderForm {
 @Composable
 fun HomeScreen(
     onOpenSettings: () -> Unit,
+    onOpenWhatsNew: () -> Unit = {},
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
 ) {
     val access = rememberStorageAccessState()
@@ -244,6 +248,12 @@ fun HomeScreen(
         menuFor = key
     }
 
+    fun addFolderToHome(folder: Folder) {
+        viewModel.onMenuAction()
+        val ok = com.docshelf.app.data.Shortcuts.pinToHome(context, "folder:${folder.id}", folder.name, pinIconRes(folder.pinIcon))
+        if (!ok) scope.launch { snackbarHost.showSnackbar("Your home screen doesn't accept shortcuts") }
+    }
+
     fun onAction(document: Document, action: DocumentAction) {
         menuFor = null
         viewModel.onMenuAction()
@@ -258,6 +268,13 @@ fun HomeScreen(
             DocumentAction.Rename -> startRename(listOf(document))
             DocumentAction.Info -> infoFor = document
             DocumentAction.Delete -> deleteFor = listOf(document)
+            DocumentAction.AddToHome -> {
+                val (accent, container) = com.docshelf.app.ui.theme.staticDocColors(document.type, false)
+                val ok = com.docshelf.app.data.Shortcuts.pinToHome(
+                    context, "open:${document.id}", document.baseName, document.type.iconRes(), container, accent,
+                )
+                if (!ok) scope.launch { snackbarHost.showSnackbar("Your home screen doesn't accept shortcuts") }
+            }
         }
     }
 
@@ -463,6 +480,7 @@ fun HomeScreen(
                     onOpenFolder = viewModel::openFolder,
                     onEditFolder = { folderForm = FolderForm.Edit(it) },
                     onPinFolder = { pinFolderFor = it },
+                    onAddFolderToHome = ::addFolderToHome,
                     onDeleteFolder = { deleteFolderFor = it },
                     onApproveSuggestion = viewModel::approveSuggestion,
                     onDismissSuggestion = viewModel::dismissSuggestion,
@@ -474,6 +492,26 @@ fun HomeScreen(
                     onMenuAction = viewModel::onMenuAction,
                     modifier = contentModifier,
                 )
+            }
+            // Soft edges: the list fades into the top bar and the bottom of the screen instead of
+            // being cut off (a light, blur-free take on "progressive blur").
+            if (showMain) {
+                val surface = MaterialTheme.colorScheme.surface
+                Box(
+                    Modifier
+                        .padding(top = padding.calculateTopPadding())
+                        .fillMaxWidth()
+                        .height(18.dp)
+                        .background(Brush.verticalGradient(listOf(surface, surface.copy(alpha = 0f)))),
+                )
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .background(Brush.verticalGradient(listOf(surface.copy(alpha = 0f), surface.copy(alpha = 0.92f)))),
+                    )
+                }
             }
         }
 
@@ -569,6 +607,7 @@ fun HomeScreen(
                         onEdit = { folderForm = FolderForm.Edit(entry.folder) },
                         onDelete = { deleteFolderFor = entry.folder },
                         onPin = { pinFolderFor = entry.folder },
+                        onAddToHome = { addFolderToHome(entry.folder) },
                         sort = state.sort,
                         onSort = viewModel::selectSort,
                                                 onTabTap = viewModel::onSwipeThreshold,
@@ -631,6 +670,30 @@ fun HomeScreen(
             },
             onPageTurn = viewModel::onSwipeThreshold,
             onDismiss = { previewFor = null },
+        )
+    }
+    // After an update: the new version's highlights, once (Settings → Show What's new after updates).
+    val versionCode = com.docshelf.app.BuildConfig.VERSION_CODE
+    val wasUpdated = remember {
+        runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            info.firstInstallTime != info.lastUpdateTime
+        }.getOrDefault(false)
+    }
+    val needsPopup = !state.isLoading && appSettings.lastSeenVersion != versionCode
+    if (needsPopup && (appSettings.lastSeenVersion == 0 && !wasUpdated || !appSettings.whatsNewPopup)) {
+        // Fresh install, or pop-up turned off: just remember this version.
+        LaunchedEffect(versionCode) { docShelf.settingsRepository.setLastSeenVersion(versionCode) }
+    } else if (needsPopup) {
+        com.docshelf.app.ui.settings.WhatsNewPopup(
+            release = com.docshelf.app.domain.Changelog.first(),
+            showAfterUpdates = appSettings.whatsNewPopup,
+            onShowAfterUpdates = { on -> scope.launch { docShelf.settingsRepository.setWhatsNewPopup(on) } },
+            onSeeAll = {
+                scope.launch { docShelf.settingsRepository.setLastSeenVersion(versionCode) }
+                onOpenWhatsNew()
+            },
+            onDismiss = { scope.launch { docShelf.settingsRepository.setLastSeenVersion(versionCode) } },
         )
     }
     pinFolderFor?.let { folder ->
@@ -760,6 +823,7 @@ private fun TabContent(
     onOpenFolder: (Folder) -> Unit,
     onEditFolder: (Folder) -> Unit,
     onPinFolder: (Folder) -> Unit,
+    onAddFolderToHome: (Folder) -> Unit,
     onDeleteFolder: (Folder) -> Unit,
     onApproveSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
     onDismissSuggestion: (com.docshelf.app.domain.FolderSuggestion) -> Unit,
@@ -872,6 +936,7 @@ private fun TabContent(
                         onOpenFolder = onOpenFolder,
                         onEditFolder = onEditFolder,
                         onPinFolder = onPinFolder,
+                        onAddToHome = onAddFolderToHome,
                         onDeleteFolder = onDeleteFolder,
                         onMenuAction = onMenuAction,
                         onApprove = onApproveSuggestion,

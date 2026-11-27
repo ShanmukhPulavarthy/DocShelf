@@ -111,6 +111,12 @@ data class AppSettings(
     val colorSource: ColorSource = ColorSource.Auto,
     /** Dice button on the Fonts tab: opens a random font. */
     val randomFont: Boolean = true,
+    /** Haptics for phones that don't confirm their crisp effects (e.g. realme). */
+    val compatibleHaptics: Boolean = false,
+    /** Show a short "What's new" pop-up after an update. */
+    val whatsNewPopup: Boolean = true,
+    /** versionCode whose What's new the user has seen (0 = fresh install). */
+    val lastSeenVersion: Int = 0,
 )
 
 /** Where Material You colours come from. */

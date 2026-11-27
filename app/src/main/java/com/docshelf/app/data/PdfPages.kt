@@ -30,6 +30,26 @@ class PdfPages(context: Context) {
         return render(document, 0, widthPx)?.second?.also { thumbs.put(key, it) }
     }
 
+    private val pages = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+
+    /** Number of pages, or 0 if the PDF can't be read. */
+    suspend fun pageCount(document: Document): Int = withContext(Dispatchers.IO) {
+        lock.withLock {
+            runCatching {
+                resolver.openFileDescriptor(document.uri, "r")?.use { pfd -> PdfRenderer(pfd).use { it.pageCount } } ?: 0
+            }.getOrDefault(0)
+        }
+    }
+
+    /** One page for the preview, cached so scrolling back is instant. */
+    suspend fun page(document: Document, index: Int, widthPx: Int): Bitmap? {
+        val key = "${document.id}:${document.modifiedMillis}:$index:$widthPx"
+        pages.get(key)?.let { return it }
+        return render(document, index, widthPx)?.second?.also { pages.put(key, it) }
+    }
+
     /** Page [index] about [widthPx] wide, with the page count; null if it can't be read. */
     suspend fun render(document: Document, index: Int, widthPx: Int): Pair<Int, Bitmap>? = withContext(Dispatchers.IO) {
         lock.withLock {

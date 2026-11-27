@@ -70,10 +70,24 @@ class HapticsManager(context: Context) {
             context.getSystemService(Vibrator::class.java)
         }
 
-    /** The effect to play for each cue, or null when the device has nothing crisp for it. */
-    private val effects: Map<Cue, Resolved?> = Cue.entries.associateWith(::resolve)
+    /**
+     * Compatible haptics (Settings): for phones like realme that answer "unknown" when asked about
+     * their tuned tick/click effects, or that mute touch-usage vibrations. Plays the same crisp
+     * predefined TICK/CLICK effects anyway, as ordinary vibrations. Still never one-shot/waveform.
+     */
+    @Volatile
+    var compatible: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            effects = Cue.entries.associateWith(::resolve)
+        }
 
-    val source: HapticsSource = effects.values.filterNotNull().map { it.kind }.toSet().let { kinds ->
+    /** The effect to play for each cue, or null when the device has nothing crisp for it. */
+    @Volatile
+    private var effects: Map<Cue, Resolved?> = Cue.entries.associateWith(::resolve)
+
+    val source: HapticsSource get() = effects.values.filterNotNull().map { it.kind }.toSet().let { kinds ->
         when {
             kinds.isEmpty() -> HapticsSource.None
             kinds.size > 1 -> HapticsSource.Mixed
@@ -199,6 +213,13 @@ class HapticsManager(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             tunedEffect(v, cue.predefined)?.let { return Resolved(it, Kind.Predefined) }
         }
+        // Compatible haptics: the phone didn't confirm support, but its predefined crisp
+        // effects usually still exist (realme answers "unknown"). Never on "no".
+        if (compatible) {
+            val unsupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                v.areEffectsSupported(cue.predefined).firstOrNull() == Vibrator.VIBRATION_EFFECT_SUPPORT_NO
+            if (!unsupported) return Resolved(VibrationEffect.createPredefined(cue.predefined), Kind.Predefined)
+        }
         return null
     }
 
@@ -223,7 +244,7 @@ class HapticsManager(context: Context) {
     }
 
     private fun vibrate(v: Vibrator, effect: VibrationEffect) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !compatible) {
             // Touch usage respects the system "touch feedback" setting.
             v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
         } else {

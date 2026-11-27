@@ -83,6 +83,9 @@ class DocShelfApp : Application() {
             .launchIn(appScope)
         val initial = runBlocking { settingsRepository.current() }
         settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, initial)
-        settings.onEach { haptics.enabled = it.hapticsEnabled }.launchIn(appScope)
+        settings.onEach {
+            haptics.enabled = it.hapticsEnabled
+            haptics.compatible = it.compatibleHaptics
+        }.launchIn(appScope)
     }
 }

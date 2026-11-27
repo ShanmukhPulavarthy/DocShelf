@@ -189,6 +189,7 @@ fun FoldersContent(
     /** Folder menu (press and hold without moving): Edit / Delete. */
     onEditFolder: (Folder) -> Unit,
     onPinFolder: (Folder) -> Unit,
+    onAddToHome: (Folder) -> Unit,
     onDeleteFolder: (Folder) -> Unit,
     onMenuAction: () -> Unit,
     onApprove: (FolderSuggestion) -> Unit,
@@ -399,6 +400,14 @@ fun FoldersContent(
                 },
             )
             DropdownMenuItem(
+                text = { Text("Add to home screen") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_add_home), null) },
+                onClick = {
+                    menu = null
+                    onAddToHome(folder)
+                },
+            )
+            DropdownMenuItem(
                 text = { Text("Delete folder", color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_delete), null, tint = MaterialTheme.colorScheme.error) },
                 onClick = {
@@ -559,6 +568,7 @@ fun FolderDetail(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onPin: () -> Unit,
+    onAddToHome: () -> Unit,
     /** Same sort as the home screen (one setting for the whole app). */
     sort: com.docshelf.app.domain.SortOption,
     onSort: (com.docshelf.app.domain.SortField) -> Unit,
@@ -669,6 +679,14 @@ fun FolderDetail(
                             onClick = {
                                 menu = false
                                 onPin()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add to home screen") },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_add_home), null) },
+                            onClick = {
+                                menu = false
+                                onAddToHome()
                             },
                         )
                         DropdownMenuItem(

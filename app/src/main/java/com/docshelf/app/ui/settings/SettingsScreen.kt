@@ -106,6 +106,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenWhatsNew: () -> Unit,
+    onOpenFeatures: () -> Unit,
     onOpenCleaner: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
@@ -191,11 +192,17 @@ fun SettingsScreen(
             item { AppIconPicker(selected = appIcon, onSelect = viewModel::setAppIcon) }
             item { SectionHeader("Feedback") }
             item {
+                // Compatible mode re-resolves the effects, so read the source again when it changes.
+                val compat = settings.compatibleHaptics
+                val source = remember(compat) { viewModel.hapticsSource }
+                val supported = source != HapticsSource.None
                 HapticsSetting(
-                    source = viewModel.hapticsSource,
-                    supported = viewModel.hapticsSupported,
-                    checked = settings.hapticsEnabled && viewModel.hapticsSupported,
+                    source = source,
+                    supported = supported,
+                    checked = settings.hapticsEnabled && supported,
                     onCheckedChange = viewModel::setHapticsEnabled,
+                    compatible = compat,
+                    onCompatible = viewModel::setCompatibleHaptics,
                 )
             }
             item { SectionHeader("Swipe on a file") }
@@ -283,9 +290,21 @@ fun SettingsScreen(
                     )
                 }
             }
-            item { SectionHeader("What's new") }
+            item { SectionHeader("Discover") }
             item {
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                  Column(Modifier.padding(vertical = 6.dp)) {
+                    ListItem(
+                        headlineContent = { Text("Features", style = MaterialTheme.typography.titleMedium) },
+                        supportingContent = { Text("Everything DocShelf can do, in one place.") },
+                        leadingContent = { Icon(painterResource(R.drawable.ic_palette), contentDescription = null) },
+                        trailingContent = { Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null) },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.clickable {
+                            viewModel.onMenuOpen()
+                            onOpenFeatures()
+                        },
+                    )
                     ListItem(
                         headlineContent = { Text("What's new", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text("See what changed in version ${Changelog.first().version} and earlier.") },
@@ -297,6 +316,15 @@ fun SettingsScreen(
                             onOpenWhatsNew()
                         },
                     )
+                    ListItem(
+                        headlineContent = { Text("Show What's new after updates", style = MaterialTheme.typography.titleMedium) },
+                        supportingContent = { Text("A short summary of the highlights the first time you open a new version.") },
+                        leadingContent = { Icon(painterResource(R.drawable.ic_star), contentDescription = null) },
+                        trailingContent = { Switch(checked = settings.whatsNewPopup, onCheckedChange = viewModel::setWhatsNewPopup) },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.clickable { viewModel.setWhatsNewPopup(!settings.whatsNewPopup) },
+                    )
+                  }
                 }
             }
             item { SectionHeader("About") }
@@ -469,11 +497,14 @@ private fun HapticsSetting(
     supported: Boolean,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    compatible: Boolean,
+    onCompatible: (Boolean) -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
+      Column {
         ListItem(
             headlineContent = { Text("Haptic feedback", style = MaterialTheme.typography.titleMedium) },
             supportingContent = {
@@ -506,8 +537,18 @@ private fun HapticsSetting(
             },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         )
+        ListItem(
+            headlineContent = { Text("Compatible haptics", style = MaterialTheme.typography.titleMedium) },
+            supportingContent = { Text("Turn on if you feel no taps, as on some realme phones. Uses the same short taps, played in a way more phones accept.") },
+            leadingContent = { Icon(painterResource(R.drawable.ic_vibration), contentDescription = null) },
+            trailingContent = { Switch(checked = compatible, onCheckedChange = onCompatible) },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            modifier = Modifier.clickable { onCompatible(!compatible) },
+        )
+      }
     }
 }
+
 
 @Composable
 private fun AboutCard(icon: AppIcon) {

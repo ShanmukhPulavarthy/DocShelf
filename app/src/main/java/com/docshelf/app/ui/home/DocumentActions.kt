@@ -75,6 +75,7 @@ enum class DocumentAction(val label: String, @DrawableRes val icon: Int) {
     Select("Select", R.drawable.ic_check),
     Rename("Rename", R.drawable.ic_edit),
     Info("File info", R.drawable.ic_info),
+    AddToHome("Add to home screen", R.drawable.ic_add_home),
     Delete("Delete", R.drawable.ic_delete),
 }
 

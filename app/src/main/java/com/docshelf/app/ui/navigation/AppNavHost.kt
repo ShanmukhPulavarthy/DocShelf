@@ -23,6 +23,7 @@ object Routes {
     const val TRASH = "trash"
     const val WHATS_NEW = "whatsnew"
     const val CLEANER = "cleaner"
+    const val FEATURES = "features"
 }
 
 /** Home ↔ Settings. Transitions also drive the predictive back gesture (Android 14+). */
@@ -42,7 +43,10 @@ fun AppNavHost() {
         popExitTransition = { slideOutHorizontally(slide) { it / 4 } + fadeOut(fade) },
     ) {
         composable(Routes.HOME) {
-            HomeScreen(onOpenSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } })
+            HomeScreen(
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } },
+                onOpenWhatsNew = { nav.navigate(Routes.WHATS_NEW) { launchSingleTop = true } },
+            )
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(
@@ -50,6 +54,7 @@ fun AppNavHost() {
                 onOpenTrash = { nav.navigate(Routes.TRASH) { launchSingleTop = true } },
                 onOpenCleaner = { nav.navigate(Routes.CLEANER) { launchSingleTop = true } },
                 onOpenWhatsNew = { nav.navigate(Routes.WHATS_NEW) { launchSingleTop = true } },
+                onOpenFeatures = { nav.navigate(Routes.FEATURES) { launchSingleTop = true } },
             )
         }
         composable(Routes.CLEANER) {
@@ -57,6 +62,9 @@ fun AppNavHost() {
         }
         composable(Routes.WHATS_NEW) {
             WhatsNewScreen(onBack = { nav.popBackStack() })
+        }
+        composable(Routes.FEATURES) {
+            com.docshelf.app.ui.settings.FeaturesScreen(onBack = { nav.popBackStack() })
         }
         composable(Routes.TRASH) {
             TrashScreen(onBack = { nav.popBackStack() })
