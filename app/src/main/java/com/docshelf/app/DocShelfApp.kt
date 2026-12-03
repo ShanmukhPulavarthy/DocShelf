@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onEach
@@ -71,13 +72,16 @@ class DocShelfApp : Application() {
         pageCounter = PageCounter(this)
         shelf = ShelfStore(this, appScope)
         // App-icon shortcuts follow the pinned folders.
+        // Shortcuts and widgets wait until the first screen is up, so start-up stays instant.
         shelf.data
+            .onStart { kotlinx.coroutines.delay(STARTUP_GRACE_MS) }
             .map { d -> d.folders.filter { it.pinIcon != null } }
             .distinctUntilChanged()
             .onEach { com.docshelf.app.data.Shortcuts.publish(this, it) }
             .launchIn(appScope)
         // Widgets follow stars, opens and folders (debounced: a burst of changes = one reload).
         shelf.data
+            .onStart { kotlinx.coroutines.delay(STARTUP_GRACE_MS) }
             .debounce(800)
             .onEach { com.docshelf.app.widget.DocShelfWidget.refreshAll(this) }
             .launchIn(appScope)
@@ -89,3 +93,5 @@ class DocShelfApp : Application() {
         }.launchIn(appScope)
     }
 }
+
+private const val STARTUP_GRACE_MS = 2_500L

@@ -153,6 +153,7 @@ fun HomeScreen(
     var deleteFolderFor by remember { mutableStateOf<Folder?>(null) }
     var pinFolderFor by remember { mutableStateOf<Folder?>(null) }
     var previewFor by remember { mutableStateOf<Document?>(null) }
+    var undoPending by remember { mutableStateOf<(() -> Unit)?>(null) }
     // One scroll state per tab (and pinned folder), kept while the home screen lives.
     val listStates = remember { HashMap<Any, LazyListState>() }
     val fontsListState: LazyListState? = listStates.getOrPut(DocTab.Fonts) { LazyListState() }
@@ -190,10 +191,22 @@ fun HomeScreen(
         }
     }
 
-    // Settings → "Search on start": cursor in the search bar once the files are loaded.
+    // After an update: the new version's highlights, once (Settings → Show What's new after updates).
+    val versionCode = com.docshelf.app.BuildConfig.VERSION_CODE
+    val wasUpdated = remember {
+        runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            info.firstInstallTime != info.lastUpdateTime
+        }.getOrDefault(false)
+    }
+    val needsPopup = !state.isLoading && appSettings.lastSeenVersion != versionCode
+    val popupShowing = needsPopup && appSettings.whatsNewPopup && !(appSettings.lastSeenVersion == 0 && !wasUpdated)
+
+    // Settings → "Search on start": cursor in the search bar once the files are loaded — but never
+    // over the What's new pop-up; it waits until the pop-up is closed and you're on the home screen.
     val searchFocus = remember { FocusRequester() }
-    LaunchedEffect(state.isLoading) {
-        if (!state.isLoading && viewModel.takeSearchOnStart()) {
+    LaunchedEffect(state.isLoading, popupShowing) {
+        if (!state.isLoading && !popupShowing && viewModel.takeSearchOnStart()) {
             runCatching { searchFocus.requestFocus() }
             keyboard?.show()
         }
@@ -379,12 +392,21 @@ fun HomeScreen(
             when (event) {
                 is HomeEvent.Message -> launch {
                     snackbarHost.currentSnackbarData?.dismiss()
+                    val undoAction: (() -> Unit)? = event.undo?.let { docs -> { viewModel.restore(docs) } } ?: event.onUndo
+                    // Undo lasts 3 s (shown as a countdown ring); shaking in that time undoes too.
+                    undoPending = undoAction
+                    val timer = launch {
+                        kotlinx.coroutines.delay(if (undoAction != null) com.docshelf.app.ui.components.UNDO_WINDOW_MS else 2_500L)
+                        snackbarHost.currentSnackbarData?.dismiss()
+                    }
                     val result = snackbarHost.showSnackbar(
                         message = event.text,
-                        actionLabel = if (event.undo != null) "Undo" else null,
-                        duration = if (event.undo != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                        actionLabel = if (undoAction != null) "Undo" else null,
+                        duration = SnackbarDuration.Indefinite,
                     )
-                    if (result == SnackbarResult.ActionPerformed) event.undo?.let { viewModel.restore(it) }
+                    timer.cancel()
+                    if (undoPending === undoAction) undoPending = null
+                    if (result == SnackbarResult.ActionPerformed) undoAction?.invoke()
                 }
                 is HomeEvent.Consent -> {
                     consentMessage = event.doneMessage
@@ -392,6 +414,15 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    // Shake again within the 3-second Undo window → undo (sensor only on during that window).
+    ShakeEffect(enabled = undoPending != null && !state.isSelecting) {
+        val action = undoPending ?: return@ShakeEffect
+        undoPending = null
+        viewModel.onShake()
+        snackbarHost.currentSnackbarData?.dismiss()
+        action()
     }
 
     // Shake with files selected → the action chosen in Settings. Sensor is off otherwise.
@@ -424,7 +455,7 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.nestedScroll(fabScroll),
-            snackbarHost = { if (state.openFolder == null) SnackbarHost(snackbarHost) },
+
             // Selection bar at the bottom, so selecting never pushes the list down.
             topBar = {
                 Column(Modifier.statusBarsPadding()) {
@@ -578,6 +609,18 @@ fun HomeScreen(
             }
         }
 
+        // Messages sit above the "+ New folder" button (never under it).
+        if (state.openFolder == null) {
+            SnackbarHost(
+                snackbarHost,
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(3f)
+                    .navigationBarsPadding()
+                    .padding(bottom = if (showMain && !state.isSelecting) 88.dp else 16.dp),
+            ) { com.docshelf.app.ui.components.TimedSnackbar(it) }
+        }
+
         // One folder, full screen, sliding in over the tabs.
         val openFolder = state.openFolder
         BackHandler(enabled = openFolder != null) { viewModel.closeFolder() }
@@ -615,7 +658,9 @@ fun HomeScreen(
                         onSort = viewModel::selectSort,
                                                 onTabTap = viewModel::onSwipeThreshold,
                     )
-                    SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
+                    SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) {
+                        com.docshelf.app.ui.components.TimedSnackbar(it)
+                    }
                 }
             }
         }
@@ -675,19 +720,10 @@ fun HomeScreen(
             onDismiss = { previewFor = null },
         )
     }
-    // After an update: the new version's highlights, once (Settings → Show What's new after updates).
-    val versionCode = com.docshelf.app.BuildConfig.VERSION_CODE
-    val wasUpdated = remember {
-        runCatching {
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            info.firstInstallTime != info.lastUpdateTime
-        }.getOrDefault(false)
-    }
-    val needsPopup = !state.isLoading && appSettings.lastSeenVersion != versionCode
-    if (needsPopup && (appSettings.lastSeenVersion == 0 && !wasUpdated || !appSettings.whatsNewPopup)) {
+    if (needsPopup && !popupShowing) {
         // Fresh install, or pop-up turned off: just remember this version.
         LaunchedEffect(versionCode) { docShelf.settingsRepository.setLastSeenVersion(versionCode) }
-    } else if (needsPopup) {
+    } else if (popupShowing) {
         com.docshelf.app.ui.settings.WhatsNewPopup(
             release = com.docshelf.app.domain.Changelog.first(),
             showAfterUpdates = appSettings.whatsNewPopup,

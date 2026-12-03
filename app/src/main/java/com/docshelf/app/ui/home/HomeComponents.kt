@@ -288,7 +288,11 @@ fun DocTabRow(
     }
     val indicatorX by animateFloatAsState((tabLeft[selKey] ?: 0).toFloat(), motion.fastSpatialSpec(), label = "indicatorX")
     val indicatorW by animateFloatAsState((widths[selKey] ?: 0).toFloat(), motion.fastSpatialSpec(), label = "indicatorW")
-    val inset = with(density) { 14.dp.toPx() }
+    // Tab positions are measured inside the row, which has 8 dp padding; the underline is drawn
+    // from the outer edge, so add it back (it sat 8 dp to the left). A small inset keeps it just
+    // inside the tab's width.
+    val rowPad = with(density) { 8.dp.toPx() }
+    val inset = with(density) { 4.dp.toPx() }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -396,7 +400,7 @@ fun DocTabRow(
     Box(
         Modifier
             .align(Alignment.BottomStart)
-            .graphicsLayer { translationX = indicatorX + inset }
+            .graphicsLayer { translationX = indicatorX + rowPad + inset }
             .width(with(density) { (indicatorW - 2 * inset).coerceAtLeast(0f).toDp() })
             .height(4.dp)
             .background(selectedAccent, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)),

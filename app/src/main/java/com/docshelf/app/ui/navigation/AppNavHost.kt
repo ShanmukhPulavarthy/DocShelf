@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -32,6 +34,13 @@ object Routes {
 @Composable
 fun AppNavHost() {
     val nav = rememberNavController()
+    // A shortcut or widget opened while you were in Settings (or deeper): go back to the home
+    // screen first, which then opens the folder / file / search.
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.docshelf.app.DocShelfApp
+    val target by app.launchTarget.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(target) {
+        if (target != null && nav.currentDestination?.route != Routes.HOME) nav.popBackStack(Routes.HOME, inclusive = false)
+    }
     // Quick, standard Material slide (no bounce): the page is in place in ~250 ms.
     val slide = tween<IntOffset>(durationMillis = 250, easing = FastOutSlowInEasing)
     val fade = tween<Float>(durationMillis = 200)

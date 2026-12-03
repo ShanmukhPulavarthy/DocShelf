@@ -127,7 +127,12 @@ data class FolderEntry(val folder: Folder, val documents: List<Document>)
 /** One-off things the screen shows or launches. */
 sealed interface HomeEvent {
     /** Snackbar; [undo] is set when the file can be restored from the trash. */
-    data class Message(val text: String, val undo: List<Document>? = null) : HomeEvent
+    data class Message(
+        val text: String,
+        val undo: List<Document>? = null,
+        /** Undo that isn't a file restore (e.g. a deleted folder). */
+        val onUndo: (() -> Unit)? = null,
+    ) : HomeEvent
 
     /** Android asks the user to confirm; [doneMessage] is shown if they agree. */
     data class Consent(val intentSender: IntentSender, val doneMessage: String) : HomeEvent
@@ -436,8 +441,14 @@ class HomeViewModel(
     fun deleteFolder(folder: Folder) {
         haptics.confirm()
         if (openFolderId.value == folder.id) openFolderId.value = null
+        val index = shelf.data.value.folders.indexOfFirst { it.id == folder.id }
         shelf.deleteFolder(folder.id)
-        _events.trySend(HomeEvent.Message("Folder “${folder.name}” deleted. Your files were not touched."))
+        _events.trySend(
+            HomeEvent.Message("Folder “${folder.name}” deleted. Your files were not touched.", onUndo = {
+                haptics.confirm()
+                shelf.insertFolder(folder, index)
+            }),
+        )
     }
 
     fun setInFolder(folder: Folder, document: Document, inFolder: Boolean) {

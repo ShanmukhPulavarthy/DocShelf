@@ -96,6 +96,10 @@ fun PdfPreviewDialog(
         snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { if (it > 0) onPageTurn() }
     }
     var scale by remember { mutableFloatStateOf(1f) }
+    val appear = remember { androidx.compose.animation.core.Animatable(0.85f) }
+    LaunchedEffect(Unit) {
+        appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f))
+    }
     var pan by remember { mutableStateOf(Offset.Zero) }
     val shownScale by animateFloatAsState(scale, MaterialTheme.motionScheme.fastSpatialSpec(), label = "zoom")
 
@@ -103,7 +107,16 @@ fun PdfPreviewDialog(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).fillMaxHeight(0.88f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .fillMaxHeight(0.88f)
+                // A soft bounce as it opens.
+                .graphicsLayer {
+                    scaleX = appear.value
+                    scaleY = appear.value
+                    alpha = (appear.value - 0.85f).coerceIn(0f, 0.15f) / 0.15f
+                },
         ) {
             Column {
                 Row(
@@ -133,8 +146,9 @@ fun PdfPreviewDialog(
                                 do {
                                     val event = awaitPointerEvent()
                                     if (event.changes.count { it.pressed } >= 2) {
-                                        val zoom = event.calculateZoom()
-                                        val newScale = (scale * zoom).coerceIn(1f, 4f)
+                                        // Damped like a standard PDF viewer: the raw pinch ratio felt jumpy.
+                                        val zoom = 1f + (event.calculateZoom() - 1f) * 0.55f
+                                        val newScale = (scale * zoom).coerceIn(1f, 3f)
                                         pan = clampPan(pan + event.calculatePan(), newScale, size.width.toFloat())
                                         scale = newScale
                                         if (newScale == 1f) pan = Offset.Zero
@@ -175,9 +189,8 @@ fun PdfPreviewDialog(
                             }
                         }
                         Scrubber(
-                            current = current,
+                            listState = listState,
                             count = count,
-                            onJump = { scope.launch { listState.scrollToItem(it) } },
                             onStep = onPageTurn,
                             modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                         )
@@ -229,42 +242,66 @@ private fun PreviewPage(document: Document, index: Int, widthPx: Int, pages: Pdf
     }
 }
 
-/** A slim track on the right edge: drag the handle to jump through the pages. */
+/**
+ * A track on the right edge. The handle follows how far you've scrolled (not page numbers, so it
+ * also works when two pages are on screen at once); drag it to scroll, with a "page / pages"
+ * bubble. Hidden when everything already fits on screen.
+ */
 @Composable
-private fun Scrubber(current: Int, count: Int, onJump: (Int) -> Unit, onStep: () -> Unit, modifier: Modifier = Modifier) {
+private fun Scrubber(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    count: Int,
+    onStep: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     if (count < 2) return
+    val canScroll by remember { derivedStateOf { listState.canScrollForward || listState.canScrollBackward } }
+    if (!canScroll) return
     var height by remember { mutableIntStateOf(1) }
     var dragging by remember { mutableStateOf(false) }
-    var dragPage by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val handle = with(density) { 44.dp.toPx() }
-    val page = if (dragging) dragPage else current
-    val y = (page.toFloat() / (count - 1)) * (height - handle)
+    val handle = with(density) { 48.dp.toPx() }
+    // 0..1: how far down the document the view is.
+    val fraction by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val first = info.visibleItemsInfo.firstOrNull() ?: return@derivedStateOf 0f
+            if (!listState.canScrollForward) return@derivedStateOf 1f
+            val itemFrac = if (first.size > 0) listState.firstVisibleItemScrollOffset.toFloat() / first.size else 0f
+            ((first.index + itemFrac) / (count - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
+        }
+    }
+    val page by remember { derivedStateOf { listState.firstVisibleItemIndex } }
+    val y = fraction * (height - handle)
 
-    fun pageAt(yPx: Float): Int = ((yPx - handle / 2) / (height - handle) * (count - 1)).roundToInt().coerceIn(0, count - 1)
+    fun scrollTo(yPx: Float) {
+        val f = ((yPx - handle / 2) / (height - handle)).coerceIn(0f, 1f)
+        val exact = f * (count - 1)
+        val index = exact.toInt().coerceIn(0, count - 1)
+        val itemSize = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0
+        scope.launch { listState.scrollToItem(index, ((exact - index) * itemSize).toInt()) }
+    }
 
     Box(
         modifier
-            .width(28.dp)
+            .width(32.dp)
             .onSizeChanged { height = it.height.coerceAtLeast(1) }
             .pointerInput(count) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     dragging = true
-                    var last = pageAt(down.position.y)
-                    dragPage = last
-                    onJump(last)
+                    var lastPage = page
+                    scrollTo(down.position.y)
                     down.consume()
                     while (true) {
                         val event = awaitPointerEvent()
                         val c = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!c.pressed) break
                         c.consume()
-                        val p = pageAt(c.position.y)
-                        if (p != last) {
-                            last = p
-                            dragPage = p
-                            onJump(p)
+                        scrollTo(c.position.y)
+                        if (page != lastPage) {
+                            lastPage = page
                             onStep()
                         }
                     }
@@ -277,14 +314,14 @@ private fun Scrubber(current: Int, count: Int, onJump: (Int) -> Unit, onStep: ()
                 .offset { IntOffset(0, y.roundToInt()) }
                 .align(Alignment.TopCenter)
                 .padding(vertical = 2.dp)
-                .size(width = 6.dp, height = 40.dp)
+                .size(width = 10.dp, height = 44.dp)
                 .background(MaterialTheme.colorScheme.primary, CircleShape),
         )
         AnimatedVisibility(
             visible = dragging,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.offset { IntOffset(with(density) { (-72).dp.roundToPx() }, y.roundToInt()) },
+            modifier = Modifier.offset { IntOffset(with(density) { (-76).dp.roundToPx() }, y.roundToInt()) },
         ) {
             Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary) {
                 Text(

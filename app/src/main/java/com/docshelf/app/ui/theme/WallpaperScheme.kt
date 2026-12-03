@@ -34,6 +34,13 @@ object WallpaperScheme {
         WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
     }.getOrNull()
 
+    private fun prefs(context: Context) = context.getSharedPreferences("wallpaper_colour", Context.MODE_PRIVATE)
+
+    /** The wallpaper colour seen last time (instant), or null the very first time. */
+    fun cachedSeed(context: Context): Int? = prefs(context).let { if (it.contains("seed")) it.getInt("seed", 0) else null }
+
+    fun cacheSeed(context: Context, seed: Int) = prefs(context).edit().putInt("seed", seed).apply()
+
     fun scheme(seed: Int, dark: Boolean): ColorScheme {
         val (h, c) = hueChroma(seed)
         val a1 = Palette(h, maxOf(c, 36.0))

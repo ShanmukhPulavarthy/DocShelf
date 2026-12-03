@@ -11,6 +11,9 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -60,9 +63,21 @@ fun DocShelfTheme(
         com.docshelf.app.domain.ColorSource.System -> false
         com.docshelf.app.domain.ColorSource.Auto -> WallpaperScheme.systemPaletteUnreliable
     }
-    val seed = remember(foreground, ownPalette) { if (ownPalette) WallpaperScheme.seed(context) else null }
+    // The wallpaper colour from last time is shown at once (a tiny local read); the real lookup,
+    // which is slow on some phones (HyperOS), runs in the background and updates it if it changed.
+    // (Asking the system during start-up made DocShelf take 1.5–2 s to appear.)
+    var seed by remember(ownPalette) { mutableStateOf(if (ownPalette) WallpaperScheme.cachedSeed(context) else null) }
+    LaunchedEffect(foreground, ownPalette) {
+        if (!ownPalette) return@LaunchedEffect
+        val fresh = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { WallpaperScheme.seed(context) }
+        if (fresh != null && fresh != seed) {
+            seed = fresh
+            WallpaperScheme.cacheSeed(context, fresh)
+        }
+    }
+    val currentSeed = seed
     val target = when {
-        seed != null -> remember(seed, darkTheme) { WallpaperScheme.scheme(seed, darkTheme) }
+        currentSeed != null -> remember(currentSeed, darkTheme) { WallpaperScheme.scheme(currentSeed, darkTheme) }
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         darkTheme -> DarkColors

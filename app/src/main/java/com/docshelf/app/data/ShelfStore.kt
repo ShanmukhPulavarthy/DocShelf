@@ -74,6 +74,12 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
         d.copy(folders = moved + d.folders.filterNot { it.id in orderedIds })
     }
 
+    /** Puts a deleted folder back where it was (Undo). */
+    fun insertFolder(folder: Folder, index: Int) = change { d ->
+        if (d.folders.any { it.id == folder.id }) d
+        else d.copy(folders = d.folders.toMutableList().apply { add(index.coerceIn(0, size), folder) })
+    }
+
     fun deleteFolder(id: String) = change { d -> d.copy(folders = d.folders.filterNot { it.id == id }) }
 
     fun setInFolder(folderId: String, docId: Long, inFolder: Boolean) = change { d ->

@@ -265,7 +265,34 @@ private fun Context.launch(intent: Intent): OpenResult = try {
  * installer app) installs them, with Android's usual warnings for apps from outside the Play Store.
  */
 fun Context.openDocument(document: Document): OpenResult =
-    if (document.type == DocType.Apk) openDocumentWith(document) else launch(viewIntent(document))
+    if (document.type == DocType.Apk) openApkFolder(document) else launch(viewIntent(document))
+
+/**
+ * APKs: Android only lets an installer run when the app that opened it may install apps. DocShelf
+ * doesn't ask for that (it brought back the Play Protect warning), so the system installer closed
+ * straight away when DocShelf opened it. Instead, the APK's folder opens in the system Files app:
+ * tapping the APK there starts the installer from Files, which works normally.
+ * Falls back to the "Install with" list if no files app can show the folder.
+ */
+fun Context.openApkFolder(document: Document): OpenResult {
+    val dir = document.path?.substringBeforeLast('/', "")
+    val root = android.os.Environment.getExternalStorageDirectory().absolutePath
+    if (dir != null && dir.startsWith(root)) {
+        val relative = dir.removePrefix(root).trimStart('/')
+        val folder = android.provider.DocumentsContract.buildDocumentUri(
+            "com.android.externalstorage.documents",
+            "primary:$relative",
+        )
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(folder, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (launch(intent) == OpenResult.Opened) {
+            android.widget.Toast.makeText(this, "Tap ${document.name} to install it", android.widget.Toast.LENGTH_LONG).show()
+            return OpenResult.Opened
+        }
+    }
+    return openDocumentWith(document)
+}
 
 /** Always shows the system "Open with" list, even when a default app is set. */
 fun Context.openDocumentWith(document: Document): OpenResult =
