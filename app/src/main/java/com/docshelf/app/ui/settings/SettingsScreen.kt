@@ -187,10 +187,76 @@ fun SettingsScreen(
                     onPdfThumbnails = viewModel::setPdfThumbnails,
                     randomFont = settings.randomFont,
                     onRandomFont = viewModel::setRandomFont,
+                    showAllTypes = settings.showAllTypes,
+                    onShowAllTypes = viewModel::setShowAllTypes,
                 )
             }
             item { SectionHeader("App icon") }
-            item { AppIconPicker(selected = appIcon, onSelect = viewModel::setAppIcon) }
+            item {
+                // Android removes home-screen shortcuts when the icon style changes (they belong to
+                // the old launcher entry). Warn first, then offer to add them back.
+                val context = LocalContext.current
+                var pendingIcon by remember { mutableStateOf<AppIcon?>(null) }
+                var restoreList by remember { mutableStateOf<List<com.docshelf.app.data.Shortcuts.Pinned>>(emptyList()) }
+                AppIconPicker(selected = appIcon, onSelect = { icon ->
+                    val saved = com.docshelf.app.data.Shortcuts.remembered(context)
+                    if (saved.isEmpty()) viewModel.setAppIcon(icon) else pendingIcon = icon
+                })
+                pendingIcon?.let { icon ->
+                    val n = com.docshelf.app.data.Shortcuts.remembered(context).size
+                    AlertDialog(
+                        onDismissRequest = { pendingIcon = null },
+                        icon = { Icon(painterResource(R.drawable.ic_add_home), contentDescription = null) },
+                        title = { Text("Change the icon style?") },
+                        text = {
+                            Text(
+                                "Android removes home-screen shortcuts when an app's icon style changes, so your " +
+                                    "$n DocShelf ${if (n == 1) "shortcut" else "shortcuts"} will disappear. You can add them back right after.",
+                            )
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                pendingIcon = null
+                                viewModel.setAppIcon(icon)
+                                restoreList = com.docshelf.app.data.Shortcuts.remembered(context)
+                            }, shapes = ButtonDefaults.shapes()) { Text("Change") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { pendingIcon = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                        },
+                    )
+                }
+                if (restoreList.isNotEmpty()) {
+                    AlertDialog(
+                        onDismissRequest = { restoreList = emptyList() },
+                        icon = { Icon(painterResource(R.drawable.ic_add_home), contentDescription = null) },
+                        title = { Text("Restore shortcuts") },
+                        text = {
+                            Column {
+                                Text(
+                                    "Tap Add for each shortcut you want back on your home screen.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                                restoreList.forEach { p ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                        Text(p.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, modifier = Modifier.weight(1f))
+                                        TextButton(onClick = {
+                                            viewModel.onMenuOpen()
+                                            com.docshelf.app.data.Shortcuts.restore(context, p)
+                                            restoreList = restoreList - p
+                                        }, shapes = ButtonDefaults.shapes()) { Text("Add") }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(onClick = { restoreList = emptyList() }, shapes = ButtonDefaults.shapes()) { Text("Done") }
+                        },
+                    )
+                }
+            }
             item { SectionHeader("Feedback") }
             item {
                 // Compatible mode re-resolves the effects, so read the source again when it changes.
@@ -202,8 +268,6 @@ fun SettingsScreen(
                     supported = supported,
                     checked = settings.hapticsEnabled && supported,
                     onCheckedChange = viewModel::setHapticsEnabled,
-                    compatible = compat,
-                    onCompatible = viewModel::setCompatibleHaptics,
                 )
             }
             item { SectionHeader("Swipe on a file") }
@@ -265,7 +329,7 @@ fun SettingsScreen(
             item { SectionHeader("Files") }
             item {
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ListItem(
+                    com.docshelf.app.ui.components.SettingsItem(
                         headlineContent = { Text("Recently deleted", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text("Bring back anything deleted in the last 30 days.") },
                         leadingContent = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
@@ -279,7 +343,7 @@ fun SettingsScreen(
             }
             item {
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ListItem(
+                    com.docshelf.app.ui.components.SettingsItem(
                         headlineContent = { Text("Document cleaner", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text("Find duplicate files and free up space.") },
                         leadingContent = { Icon(painterResource(R.drawable.ic_cleaner), contentDescription = null) },
@@ -294,7 +358,7 @@ fun SettingsScreen(
             item { SectionHeader("Backup & sharing") }
             item {
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ListItem(
+                    com.docshelf.app.ui.components.SettingsItem(
                         headlineContent = { Text("Backup & sharing", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text("Save your settings and folders, restore them, or send folders to a friend.") },
                         leadingContent = { Icon(painterResource(R.drawable.ic_backup), contentDescription = null) },
@@ -311,10 +375,10 @@ fun SettingsScreen(
             item {
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                   Column(Modifier.padding(vertical = 6.dp)) {
-                    ListItem(
+                    com.docshelf.app.ui.components.SettingsItem(
                         headlineContent = { Text("Features", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text("Everything DocShelf can do, in one place.") },
-                        leadingContent = { Icon(painterResource(R.drawable.ic_palette), contentDescription = null) },
+                        leadingContent = { Icon(painterResource(R.drawable.ic_sparkle), contentDescription = null, tint = MaterialTheme.colorScheme.tertiary) },
                         trailingContent = { Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null) },
                         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         modifier = Modifier.clickable {
@@ -322,7 +386,7 @@ fun SettingsScreen(
                             onOpenFeatures()
                         },
                     )
-                    ListItem(
+                    com.docshelf.app.ui.components.SettingsItem(
                         headlineContent = { Text("What's new", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text("See what changed in version ${Changelog.first().version} and earlier.") },
                         leadingContent = { Icon(painterResource(R.drawable.ic_star), contentDescription = null) },
@@ -333,7 +397,7 @@ fun SettingsScreen(
                             onOpenWhatsNew()
                         },
                     )
-                    ListItem(
+                    com.docshelf.app.ui.components.SettingsItem(
                         headlineContent = { Text("Show What's new after updates", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text("A short summary of the highlights the first time you open a new version.") },
                         leadingContent = { Icon(painterResource(R.drawable.ic_star), contentDescription = null) },
@@ -342,6 +406,41 @@ fun SettingsScreen(
                         modifier = Modifier.clickable { viewModel.setWhatsNewPopup(!settings.whatsNewPopup) },
                     )
                   }
+                }
+            }
+            item { SectionHeader("Contact") }
+            item {
+                val context = LocalContext.current
+                fun mail(subject: String, body: String) {
+                    viewModel.onMenuOpen()
+                    val info = "\n\n—\nDocShelf ${BuildConfig.VERSION_NAME} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}"
+                    val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+                        .putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(FEEDBACK_EMAIL))
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
+                        .putExtra(android.content.Intent.EXTRA_TEXT, body + info)
+                    runCatching { context.startActivity(android.content.Intent.createChooser(intent, "Send with")) }
+                }
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        com.docshelf.app.ui.components.SettingsItem(
+                            headlineContent = { Text("Report a bug", style = MaterialTheme.typography.titleMedium) },
+                            supportingContent = { Text("Something not working? An email opens with your phone's details filled in.") },
+                            leadingContent = { Icon(painterResource(R.drawable.ic_info), contentDescription = null) },
+                            trailingContent = { Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null) },
+                            modifier = Modifier.clickable {
+                                mail("DocShelf bug report", "What happened:\n\nWhat I expected:\n\nSteps to repeat it:\n1. ")
+                            },
+                        )
+                        com.docshelf.app.ui.components.SettingsItem(
+                            headlineContent = { Text("Suggest a feature", style = MaterialTheme.typography.titleMedium) },
+                            supportingContent = { Text("Share an idea that would make DocShelf better for you.") },
+                            leadingContent = { Icon(painterResource(R.drawable.ic_pin_bulb), contentDescription = null) },
+                            trailingContent = { Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null) },
+                            modifier = Modifier.clickable {
+                                mail("DocShelf idea", "My idea:\n\nHow it would help me:\n")
+                            },
+                        )
+                    }
                 }
             }
             item { SectionHeader("About") }
@@ -514,15 +613,13 @@ private fun HapticsSetting(
     supported: Boolean,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    compatible: Boolean,
-    onCompatible: (Boolean) -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
       Column {
-        ListItem(
+        com.docshelf.app.ui.components.SettingsItem(
             headlineContent = { Text("Haptic feedback", style = MaterialTheme.typography.titleMedium) },
             supportingContent = {
                 Text(
@@ -530,7 +627,8 @@ private fun HapticsSetting(
                         HapticsSource.Primitives -> "Short, crisp taps as you use the app."
                         HapticsSource.TunedEffects -> "Short, crisp taps, tuned by your phone's maker."
                         HapticsSource.Mixed -> "Short, crisp taps as you use the app."
-                        HapticsSource.None -> "This phone doesn't support crisp haptics."
+                        HapticsSource.Vibration -> "Short, light vibrations (this phone has no crisp taps)."
+                        HapticsSource.None -> "This phone has no vibration motor."
                     },
                 )
             },
@@ -539,28 +637,10 @@ private fun HapticsSetting(
                     checked = checked,
                     onCheckedChange = onCheckedChange,
                     enabled = supported,
-                    thumbContent = if (checked) {
-                        {
-                            Icon(
-                                painterResource(R.drawable.ic_check),
-                                contentDescription = null,
-                                modifier = Modifier.size(SwitchDefaults.IconSize),
-                            )
-                        }
-                    } else {
-                        null
-                    },
+
                 )
             },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        )
-        ListItem(
-            headlineContent = { Text("Compatible haptics", style = MaterialTheme.typography.titleMedium) },
-            supportingContent = { Text("Turn on if you feel no taps, as on some realme phones. Uses the same short taps, played in a way more phones accept.") },
-            leadingContent = { Icon(painterResource(R.drawable.ic_vibration), contentDescription = null) },
-            trailingContent = { Switch(checked = compatible, onCheckedChange = onCompatible) },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            modifier = Modifier.clickable { onCompatible(!compatible) },
         )
       }
     }
@@ -580,7 +660,7 @@ private fun AboutCard(icon: AppIcon) {
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        ListItem(
+        com.docshelf.app.ui.components.SettingsItem(
             headlineContent = { Text("DocShelf", style = MaterialTheme.typography.titleMedium) },
             supportingContent = {
                 Text("Version ${BuildConfig.VERSION_NAME}")
@@ -631,7 +711,7 @@ private fun SwipeRow(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        ListItem(
+        com.docshelf.app.ui.components.SettingsItem(
             headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
             supportingContent = { Text(value.label) },
             leadingContent = { Icon(painterResource(directionIcon), contentDescription = null) },
@@ -778,13 +858,15 @@ private fun HomeScreenSettings(
     onPdfThumbnails: (Boolean) -> Unit,
     randomFont: Boolean,
     onRandomFont: (Boolean) -> Unit,
+    showAllTypes: Boolean,
+    onShowAllTypes: (Boolean) -> Unit,
 ) {
     var tabMenu by remember { mutableStateOf(false) }
     var typesDialog by remember { mutableStateOf(false) }
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(vertical = 6.dp)) {
             Box {
-                ListItem(
+                com.docshelf.app.ui.components.SettingsItem(
                     headlineContent = { Text("Open on", style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text("DocShelf opens on ${defaultTab.title}.") },
                     leadingContent = { Icon(painterResource(defaultTab.iconRes()), contentDescription = null) },
@@ -817,7 +899,7 @@ private fun HomeScreenSettings(
                     }
                 }
             }
-            ListItem(
+            com.docshelf.app.ui.components.SettingsItem(
                 headlineContent = { Text("“All Docs” shows", style = MaterialTheme.typography.titleMedium) },
                 supportingContent = {
                     Text(
@@ -831,7 +913,7 @@ private fun HomeScreenSettings(
                     typesDialog = true
                 },
             )
-            ListItem(
+            com.docshelf.app.ui.components.SettingsItem(
                 headlineContent = { Text("Search on start", style = MaterialTheme.typography.titleMedium) },
                 supportingContent = { Text("Open DocShelf with the keyboard ready, so you can start typing right away.") },
                 leadingContent = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
@@ -839,7 +921,7 @@ private fun HomeScreenSettings(
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.clickable { onSearchOnStart(!searchOnStart) },
             )
-            ListItem(
+            com.docshelf.app.ui.components.SettingsItem(
                 headlineContent = { Text("PDF thumbnails", style = MaterialTheme.typography.titleMedium) },
                 supportingContent = { Text("Show each PDF's first page on its card instead of the type icon.") },
                 leadingContent = { Icon(painterResource(R.drawable.ic_doc_pdf), contentDescription = null) },
@@ -847,13 +929,20 @@ private fun HomeScreenSettings(
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.clickable { onPdfThumbnails(!pdfThumbnails) },
             )
-            ListItem(
+            com.docshelf.app.ui.components.SettingsItem(
                 headlineContent = { Text("Random font button", style = MaterialTheme.typography.titleMedium) },
-                supportingContent = { Text("A dice above New folder on the Fonts tab opens a font at random. When you come back, the list shows where it is.") },
-                leadingContent = { Icon(painterResource(R.drawable.ic_dice), contentDescription = null) },
+                supportingContent = { Text("A shuffle button above New folder on the Fonts tab opens a font at random. When you come back, the list shows where it is.") },
+                leadingContent = { Icon(painterResource(R.drawable.ic_shuffle), contentDescription = null) },
                 trailingContent = { Switch(checked = randomFont, onCheckedChange = onRandomFont) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.clickable { onRandomFont(!randomFont) },
+            )
+            com.docshelf.app.ui.components.SettingsItem(
+                headlineContent = { Text("Show all document types", style = MaterialTheme.typography.titleMedium) },
+                supportingContent = { Text("Keep a tab for every type, even ones with no files on this phone, like APKs or text files.") },
+                leadingContent = { Icon(painterResource(R.drawable.ic_doc_all), contentDescription = null) },
+                trailingContent = { Switch(checked = showAllTypes, onCheckedChange = onShowAllTypes) },
+                modifier = Modifier.clickable { onShowAllTypes(!showAllTypes) },
             )
         }
     }
@@ -913,7 +1002,7 @@ private fun SwipeAreaSettings(
 
     @Composable
     fun SwitchRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean = true, onCheck: (Boolean) -> Unit) {
-        ListItem(
+        com.docshelf.app.ui.components.SettingsItem(
             headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
             supportingContent = { Text(subtitle) },
             trailingContent = {
@@ -940,12 +1029,14 @@ private fun SwipeAreaSettings(
             if (areas.edgeOnly) {
                 Slider(
                     value = edge,
+                    // Dots every 4 dp; a tick only when the thumb reaches a new dot.
                     onValueChange = {
-                        if (it.toInt() / 4 != edge.toInt() / 4) onStep()
+                        if (it != edge) onStep()
                         edge = it
                     },
                     onValueChangeFinished = { onChange(areas.copy(edgeWidthDp = edge.toInt())) },
                     valueRange = 12f..56f,
+                    steps = 10,
                     modifier = Modifier.padding(horizontal = 24.dp),
                 )
             }
@@ -963,12 +1054,14 @@ private fun SwipeAreaSettings(
                 )
                 Slider(
                     value = distance,
+                    // Dots every 8 dp; a tick only when the thumb reaches a new dot.
                     onValueChange = {
-                        if (it.toInt() / 10 != distance.toInt() / 10) onStep()
+                        if (it != distance) onStep()
                         distance = it
                     },
                     onValueChangeFinished = { onChange(areas.copy(tabDistanceDp = distance.toInt())) },
                     valueRange = 48f..160f,
+                    steps = 13,
                     modifier = Modifier.padding(horizontal = 24.dp),
                 )
                 SwitchRow(
@@ -998,7 +1091,7 @@ private fun <T> ChoiceRow(
     onSelect: (T) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    ListItem(
+    com.docshelf.app.ui.components.SettingsItem(
         headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
         supportingContent = { Text(label(value)) },
         leadingContent = { Icon(painterResource(icon), contentDescription = null) },
@@ -1030,10 +1123,10 @@ private fun <T> ChoiceRow(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { picked = option },
+                                .clickable { onOpen(); picked = option },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            androidx.compose.material3.RadioButton(selected = option == picked, onClick = { picked = option })
+                            androidx.compose.material3.RadioButton(selected = option == picked, onClick = { onOpen(); picked = option })
                             Text(label(option), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
@@ -1054,3 +1147,6 @@ private fun <T> ChoiceRow(
         )
     }
 }
+
+/** Where "Report a bug" and "Suggest a feature" go. */
+private const val FEEDBACK_EMAIL = "echowave.pulse@gmail.com"

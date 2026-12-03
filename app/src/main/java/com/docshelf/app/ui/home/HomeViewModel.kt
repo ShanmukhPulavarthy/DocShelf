@@ -182,7 +182,7 @@ class HomeViewModel(
     private val refreshing = MutableStateFlow(false)
     private val selectedTab = MutableStateFlow(settings.value.defaultTab)
     private val sort = settings.map { it.sort }.distinctUntilChanged()
-    private val tabOrder = settings.map { it.tabOrder to it.barOrder }.distinctUntilChanged()
+    private val tabOrder = settings.map { Triple(it.tabOrder, it.barOrder, it.showAllTypes) }.distinctUntilChanged()
     private var loadJob: Job? = null
 
     private val _query = MutableStateFlow("")
@@ -238,7 +238,11 @@ class HomeViewModel(
             val pins = folders.filter { it.folder.pinIcon != null }.map { e ->
                 if (q.isEmpty()) e else e.copy(documents = e.documents.filter { it.name.contains(q, ignoreCase = true) })
             }
-            val order = orders.first
+            // Types with no files on this phone (e.g. no APKs) are left out of the bar, unless
+            // Settings → Show all document types is on, or that tab is the one open right now.
+            val present = lib.all.mapTo(HashSet()) { it.type }
+            fun shown(t: DocTab) = orders.third || t.kind != DocTab.Kind.Type || t.type in present || t == tab
+            val order = orders.first.filter(::shown)
             HomeUiState(
                 barOrder = barOrder(order, pins.map { it.folder.id }, orders.second),
                 pins = pins,

@@ -36,13 +36,35 @@ object Shortcuts {
         }
     }
 
+    /** A home-screen shortcut DocShelf made, remembered so it can be added back. */
+    data class Pinned(val target: String, val label: String, val iconName: String, val background: Int, val tint: Int)
+
+    /** Dark backgrounds read better on most wallpapers. */
+    const val DARK_BG = 0xFF2B2930.toInt()
+    const val LIGHT_TINT = 0xFFD0BCFF.toInt()
+
+    private fun store(context: Context) = context.getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE)
+
+    /** Shortcuts made from DocShelf (newest last). */
+    fun remembered(context: Context): List<Pinned> = store(context).all.values.mapNotNull { v ->
+        (v as? String)?.split('\u0001')?.takeIf { it.size == 5 }?.let {
+            Pinned(it[0], it[1], it[2], it[3].toIntOrNull() ?: DARK_BG, it[4].toIntOrNull() ?: LIGHT_TINT)
+        }
+    }
+
+    fun forget(context: Context, target: String) = store(context).edit().remove(target).apply()
+
+    internal fun remember(context: Context, p: Pinned) = store(context).edit()
+        .putString(p.target, listOf(p.target, p.label, p.iconName, p.background, p.tint).joinToString("\u0001")).apply()
+
     /**
      * Puts a separate icon for a file or folder on the home screen (Android's standard "pin
      * shortcut" request; the launcher asks the user to confirm). No background work at all: the
-     * icon just opens DocShelf at [target] ("open:<id>" or "folder:<id>").
+     * icon just opens DocShelf at [target] ("open:<id>" or "folder:<id>"). When the launcher
+     * confirms, [ShortcutAddedReceiver] shows a short message and remembers it.
      * Returns false when the launcher doesn't support it.
      */
-    fun pinToHome(context: Context, target: String, label: String, @DrawableRes icon: Int, background: Int = 0xFFEADDFF.toInt(), tint: Int = 0xFF4F378B.toInt()): Boolean =
+    fun pinToHome(context: Context, target: String, label: String, @DrawableRes icon: Int, background: Int = DARK_BG, tint: Int = LIGHT_TINT): Boolean =
         runCatching {
             if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return false
             val info = ShortcutInfoCompat.Builder(context, "pin-$target")
@@ -56,8 +78,23 @@ object Shortcuts {
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 )
                 .build()
-            ShortcutManagerCompat.requestPinShortcut(context, info, null)
+            val pinned = Pinned(target, label, context.resources.getResourceEntryName(icon), background, tint)
+            val callback = android.app.PendingIntent.getBroadcast(
+                context,
+                target.hashCode(),
+                Intent(context, ShortcutAddedReceiver::class.java)
+                    .putExtra("target", pinned.target).putExtra("label", pinned.label).putExtra("icon", pinned.iconName)
+                    .putExtra("bg", pinned.background).putExtra("tint", pinned.tint),
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+            )
+            ShortcutManagerCompat.requestPinShortcut(context, info, callback.intentSender)
         }.getOrDefault(false)
+
+    /** Adds a remembered shortcut back (after an app-icon change removed it). */
+    fun restore(context: Context, p: Pinned): Boolean {
+        val res = context.resources.getIdentifier(p.iconName, "drawable", context.packageName).takeIf { it != 0 } ?: R.drawable.ic_folder
+        return pinToHome(context, p.target, p.label, res, p.background, p.tint)
+    }
 
     private fun shortcut(context: Context, target: String, short: String, long: String, @DrawableRes icon: Int): ShortcutInfoCompat =
         ShortcutInfoCompat.Builder(context, target)

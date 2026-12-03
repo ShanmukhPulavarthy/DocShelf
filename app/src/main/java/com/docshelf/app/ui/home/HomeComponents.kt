@@ -433,16 +433,9 @@ fun SortButtonGroup(
     modifier: Modifier = Modifier,
 ) {
     val fields = SortField.entries
-    // One floating pill holding the buttons, lifted off the page.
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 3.dp,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-    ) {
     ButtonGroup(
         overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
-        modifier = Modifier.fillMaxWidth().padding(4.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
         fields.forEachIndexed { index, field ->
@@ -483,7 +476,6 @@ fun SortButtonGroup(
             )
         }
     }
-}
 }
 
 /** Label for a sort button; [ascending] is null when the button is not active. */

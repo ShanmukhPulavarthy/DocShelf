@@ -84,6 +84,7 @@ fun pinIconRes(key: String?): Int =
 @Composable
 fun PinFolderDialog(folder: Folder, onPin: (String) -> Unit, onUnpin: () -> Unit, onDismiss: () -> Unit) {
     var chosen by remember { mutableStateOf(folder.pinIcon ?: "folder") }
+    val haptics = (androidx.compose.ui.platform.LocalContext.current.applicationContext as com.docshelf.app.DocShelfApp).haptics
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(painterResource(pinIconRes(chosen)), contentDescription = null) },
@@ -103,7 +104,7 @@ fun PinFolderDialog(folder: Folder, onPin: (String) -> Unit, onUnpin: () -> Unit
                     PinIcons.forEach { (key, res) ->
                         FilledIconToggleButton(
                             checked = key == chosen,
-                            onCheckedChange = { chosen = key },
+                            onCheckedChange = { haptics.tabSwitch(); chosen = key },
                             shapes = IconButtonDefaults.toggleableShapes(),
                             modifier = Modifier.size(44.dp),
                         ) {

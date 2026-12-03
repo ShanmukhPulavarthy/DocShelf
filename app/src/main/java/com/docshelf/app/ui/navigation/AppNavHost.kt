@@ -26,7 +26,7 @@ object Routes {
     const val WHATS_NEW = "whatsnew"
     const val CLEANER = "cleaner"
     const val FEATURES = "features"
-    const val BACKUP = "backup?folder={folder}"
+    const val BACKUP = "backup?folder={folder}&import={import}"
     fun backup(folder: String? = null) = if (folder == null) "backup" else "backup?folder=$folder"
 }
 
@@ -39,7 +39,14 @@ fun AppNavHost() {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.docshelf.app.DocShelfApp
     val target by app.launchTarget.collectAsState()
     androidx.compose.runtime.LaunchedEffect(target) {
-        if (target != null && nav.currentDestination?.route != Routes.HOME) nav.popBackStack(Routes.HOME, inclusive = false)
+        val t = target ?: return@LaunchedEffect
+        if (t.startsWith("import:")) {
+            // A backup file opened with DocShelf: straight to its import preview.
+            app.launchTarget.value = null
+            nav.navigate("backup?import=" + android.net.Uri.encode(t.removePrefix("import:"))) { launchSingleTop = true }
+            return@LaunchedEffect
+        }
+        if (nav.currentDestination?.route != Routes.HOME) nav.popBackStack(Routes.HOME, inclusive = false)
     }
     // Quick, standard Material slide (no bounce): the page is in place in ~250 ms.
     val slide = tween<IntOffset>(durationMillis = 250, easing = FastOutSlowInEasing)
@@ -78,11 +85,15 @@ fun AppNavHost() {
         }
         composable(
             Routes.BACKUP,
-            arguments = listOf(androidx.navigation.navArgument("folder") { nullable = true; defaultValue = null }),
+            arguments = listOf(
+                androidx.navigation.navArgument("folder") { nullable = true; defaultValue = null },
+                androidx.navigation.navArgument("import") { nullable = true; defaultValue = null },
+            ),
         ) { entry ->
             com.docshelf.app.ui.backup.BackupScreen(
                 onBack = { nav.popBackStack() },
                 preselectFolder = entry.arguments?.getString("folder"),
+                importUri = entry.arguments?.getString("import"),
             )
         }
         composable(Routes.FEATURES) {

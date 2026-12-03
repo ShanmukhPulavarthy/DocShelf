@@ -53,6 +53,10 @@ class MainActivity : ComponentActivity() {
     /** Shortcut / widget taps carry where to go; Home picks it up from [DocShelfApp.launchTarget]. */
     private fun handleLaunch(intent: android.content.Intent?) {
         intent?.getStringExtra(com.docshelf.app.data.Shortcuts.EXTRA_TARGET)?.let { app.launchTarget.value = it }
+        // A backup opened from another app: show the import screen for it.
+        if (intent?.action == android.content.Intent.ACTION_VIEW && intent.data != null) {
+            app.launchTarget.value = "import:" + intent.data.toString()
+        }
     }
 
     override fun onStop() {

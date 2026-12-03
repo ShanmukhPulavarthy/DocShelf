@@ -41,7 +41,16 @@
             android:exported="true"
             android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
             android:theme="@style/Theme.DocShelf.Starting"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <!-- Tap a DocShelf backup (e.g. in WhatsApp) → Open with DocShelf → import screen. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
 
         <!-- Share → "Save to DocShelf": copies the shared files into Documents/DocShelf. -->
         <activity
@@ -69,6 +78,9 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Launcher callback after a home-screen shortcut was added (message + remember it). -->
+        <receiver android:name=".data.ShortcutAddedReceiver" android:exported="false" />
 
         <!-- Home-screen widget (plain RemoteViews). -->
         <receiver android:name=".widget.DocShelfWidget" android:exported="false" android:label="DocShelf">

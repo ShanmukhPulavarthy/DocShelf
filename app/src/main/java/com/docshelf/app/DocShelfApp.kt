@@ -89,7 +89,6 @@ class DocShelfApp : Application() {
         settings = settingsRepository.settings.stateIn(appScope, SharingStarted.Eagerly, initial)
         settings.onEach {
             haptics.enabled = it.hapticsEnabled
-            haptics.compatible = it.compatibleHaptics
         }.launchIn(appScope)
     }
 }

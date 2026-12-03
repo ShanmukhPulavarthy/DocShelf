@@ -100,6 +100,11 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setWhatsNewPopup(on) }
     }
 
+    fun setShowAllTypes(on: Boolean) {
+        haptics.menuAction()
+        viewModelScope.launch { repository.setShowAllTypes(on) }
+    }
+
     fun setRandomFont(on: Boolean) {
         haptics.menuAction()
         viewModelScope.launch { repository.setRandomFont(on) }

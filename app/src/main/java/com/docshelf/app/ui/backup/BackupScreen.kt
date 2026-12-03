@@ -73,7 +73,7 @@ private enum class What(val label: String) { All("Everything"), Settings("Settin
  * [preselectFolder]: opened from a folder's "Export folder…" — just that folder is ticked.
  */
 @Composable
-fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null) {
+fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null, importUri: String? = null) {
     val context = LocalContext.current
     val app = context.applicationContext as DocShelfApp
     val backup = remember { context.backup }
@@ -125,6 +125,13 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null) {
         }
     }
 
+    // Opened from "Open with DocShelf": read that file and show its import preview right away.
+    androidx.compose.runtime.LaunchedEffect(importUri) {
+        val uri = importUri?.let(android.net.Uri::parse) ?: return@LaunchedEffect
+        val p = backup.read(uri)
+        if (p == null) snackbar.showSnackbar("That file isn't a DocShelf backup") else preview = p
+    }
+
     val canExport = what == What.Settings || chosen.isNotEmpty()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -152,13 +159,31 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null) {
             item {
                 Card {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        // Same connected buttons as the sort bar: the pressed one widens, its neighbours give way.
+                        androidx.compose.material3.ButtonGroup(
+                            overflowIndicator = { menuState -> androidx.compose.material3.ButtonGroupDefaults.OverflowIndicator(menuState) },
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween),
+                        ) {
                             What.entries.forEachIndexed { i, w ->
-                                SegmentedButton(
-                                    selected = what == w,
-                                    onClick = { app.haptics.tabSwitch(); what = w },
-                                    shape = SegmentedButtonDefaults.itemShape(i, What.entries.size),
-                                ) { Text(w.label, maxLines = 1) }
+                                customItem(
+                                    buttonGroupContent = {
+                                        val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                        androidx.compose.material3.ToggleButton(
+                                            checked = what == w,
+                                            onCheckedChange = { app.haptics.tabSwitch(); what = w },
+                                            interactionSource = interaction,
+                                            contentPadding = PaddingValues(horizontal = 6.dp),
+                                            shapes = when (i) {
+                                                0 -> androidx.compose.material3.ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                                What.entries.lastIndex -> androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                                else -> androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                            },
+                                            modifier = Modifier.weight(1f).animateWidth(interaction),
+                                        ) { Text(w.label, maxLines = 1) }
+                                    },
+                                    menuContent = {},
+                                )
                             }
                         }
                         Text(
@@ -180,7 +205,7 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null) {
                             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("Folders (${chosen.size} of ${folders.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                 TextButton(
-                                    onClick = { chosen = if (chosen.size == folders.size) emptySet() else folders.map { it.id }.toSet() },
+                                    onClick = { app.haptics.menuAction(); chosen = if (chosen.size == folders.size) emptySet() else folders.map { it.id }.toSet() },
                                     shapes = ButtonDefaults.shapes(),
                                 ) { Text(if (chosen.size == folders.size) "None" else "All") }
                             }
@@ -189,61 +214,81 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null) {
                             }
                             folders.forEach { f ->
                                 val on = f.id in chosen
-                                ListItem(
+                                com.docshelf.app.ui.components.SettingsItem(
                                     headlineContent = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     supportingContent = { Text(if (f.isSmart) f.keywords.joinToString(", ") else "Folder", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     leadingContent = { Icon(painterResource(pinIconRes(f.pinIcon)), contentDescription = null) },
-                                    trailingContent = { Checkbox(checked = on, onCheckedChange = { chosen = if (it) chosen + f.id else chosen - f.id }) },
+                                    trailingContent = { Checkbox(checked = on, onCheckedChange = { app.haptics.tabSwitch(); chosen = if (it) chosen + f.id else chosen - f.id }) },
                                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                    modifier = Modifier.clickable { chosen = if (on) chosen - f.id else chosen + f.id },
+                                    modifier = Modifier.clickable { app.haptics.tabSwitch(); chosen = if (on) chosen - f.id else chosen + f.id },
                                 )
                             }
-                            ListItem(
+                            com.docshelf.app.ui.components.SettingsItem(
                                 headlineContent = { Text("Include file fingerprints", style = MaterialTheme.typography.titleMedium) },
                                 supportingContent = {
                                     Text("Lets the other phone find these exact files, even if they're named differently there. Only a fingerprint of each file is saved, never the file itself.")
                                 },
                                 leadingContent = { Icon(painterResource(R.drawable.ic_label), contentDescription = null) },
-                                trailingContent = { Switch(checked = fingerprints, onCheckedChange = { fingerprints = it }) },
+                                trailingContent = { Switch(checked = fingerprints, onCheckedChange = { app.haptics.menuAction(); fingerprints = it }) },
                                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                                modifier = Modifier.clickable { fingerprints = !fingerprints },
+                                modifier = Modifier.clickable { app.haptics.menuAction(); fingerprints = !fingerprints },
                             )
                         }
                     }
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(
-                        onClick = { saveLauncher.launch(Backup.fileName(kind)) },
-                        enabled = canExport && busy == null,
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_backup), contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Save to file")
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            scope.launch {
-                                val file = backup.shareFile(buildText(), Backup.fileName(kind))
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-                                val send = Intent(Intent.ACTION_SEND)
-                                    .setType("application/json")
-                                    .putExtra(Intent.EXTRA_STREAM, uri)
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                runCatching { context.startActivity(Intent.createChooser(send, "Share DocShelf backup")) }
+                // Material 3 expressive pair: the button you press grows, the other one shrinks.
+                androidx.compose.material3.ButtonGroup(
+                    overflowIndicator = { menuState -> androidx.compose.material3.ButtonGroupDefaults.OverflowIndicator(menuState) },
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    customItem(
+                        buttonGroupContent = {
+                            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                            Button(
+                                onClick = { app.haptics.menuAction(); saveLauncher.launch(Backup.fileName(kind)) },
+                                enabled = canExport && busy == null,
+                                shapes = ButtonDefaults.shapes(),
+                                interactionSource = interaction,
+                                modifier = Modifier.weight(1f).animateWidth(interaction),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_backup), contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Save to file", maxLines = 1)
                             }
                         },
-                        enabled = canExport && busy == null,
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_share), contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Share")
-                    }
+                        menuContent = {},
+                    )
+                    customItem(
+                        buttonGroupContent = {
+                            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                            FilledTonalButton(
+                                onClick = {
+                                    app.haptics.menuAction()
+                                    scope.launch {
+                                        val file = backup.shareFile(buildText(), Backup.fileName(kind))
+                                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                                        val send = Intent(Intent.ACTION_SEND)
+                                            .setType("application/json")
+                                            .putExtra(Intent.EXTRA_STREAM, uri)
+                                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        runCatching { context.startActivity(Intent.createChooser(send, "Share DocShelf backup")) }
+                                    }
+                                },
+                                enabled = canExport && busy == null,
+                                shapes = ButtonDefaults.shapes(),
+                                interactionSource = interaction,
+                                modifier = Modifier.weight(1f).animateWidth(interaction),
+                            ) {
+                                Icon(painterResource(R.drawable.ic_share), contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Share", maxLines = 1)
+                            }
+                        },
+                        menuContent = {},
+                    )
                 }
             }
             busy?.let { label ->
@@ -259,7 +304,7 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null) {
             item {
                 Card {
                     Column {
-                        ListItem(
+                        com.docshelf.app.ui.components.SettingsItem(
                             headlineContent = { Text("Import a backup", style = MaterialTheme.typography.titleMedium) },
                             supportingContent = { Text("Open a .docshelf file from you or a friend. You'll see what's inside before anything changes.") },
                             leadingContent = { Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null) },
@@ -267,7 +312,7 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null) {
                             modifier = Modifier.clickable(enabled = busy == null) { openLauncher.launch(arrayOf("*/*")) },
                         )
                         val imported = folders.count { it.importedFrom != null }
-                        ListItem(
+                        com.docshelf.app.ui.components.SettingsItem(
                             headlineContent = { Text("Remove imported folders", style = MaterialTheme.typography.titleMedium) },
                             supportingContent = { Text(if (imported == 0) "No imported folders right now." else "$imported ${if (imported == 1) "folder" else "folders"} came from backups. Your own folders stay.") },
                             leadingContent = { Icon(painterResource(R.drawable.ic_delete), contentDescription = null) },
@@ -278,7 +323,7 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null) {
                                 scope.launch { snackbar.showSnackbar("Removed $n imported ${if (n == 1) "folder" else "folders"}") }
                             },
                         )
-                        ListItem(
+                        com.docshelf.app.ui.components.SettingsItem(
                             headlineContent = { Text("Undo last import", style = MaterialTheme.typography.titleMedium) },
                             supportingContent = { Text(if (canUndo) "Put your settings and folders back the way they were before you imported." else "Nothing to undo.") },
                             leadingContent = { Icon(painterResource(R.drawable.ic_history), contentDescription = null) },
@@ -384,11 +429,12 @@ private fun Card(content: @Composable () -> Unit) {
 
 @Composable
 private fun CheckRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val haptics = (LocalContext.current.applicationContext as DocShelfApp).haptics
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onChange(!checked) },
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { haptics.tabSwitch(); onChange(!checked) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = onChange)
+        Checkbox(checked = checked, onCheckedChange = { haptics.tabSwitch(); onChange(it) })
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -398,11 +444,12 @@ private fun CheckRow(title: String, subtitle: String, checked: Boolean, onChange
 
 @Composable
 private fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    val haptics = (LocalContext.current.applicationContext as DocShelfApp).haptics
     Row(
-        Modifier.fillMaxWidth().padding(start = 24.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        Modifier.fillMaxWidth().padding(start = 24.dp).clip(RoundedCornerShape(12.dp)).clickable { haptics.tabSwitch(); onClick() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick)
+        RadioButton(selected = selected, onClick = { haptics.tabSwitch(); onClick() })
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }

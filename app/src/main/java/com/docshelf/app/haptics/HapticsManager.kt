@@ -22,6 +22,9 @@ enum class HapticsSource {
     /** Some cues use primitives, others tuned effects. */
     Mixed,
 
+    /** No crisp effects on this phone: a very short, light vibration instead. */
+    Vibration,
+
     /** Nothing crisp is available — haptics stay silent. */
     None,
 }
@@ -59,7 +62,7 @@ class HapticsManager(context: Context) {
         LightTap(PRIMITIVE_TICK, 0.35f, null, 0f, EFFECT_TICK),
     }
 
-    private enum class Kind { Primitive, Predefined }
+    private enum class Kind { Primitive, Predefined, Fallback }
 
     private class Resolved(val effect: VibrationEffect, val kind: Kind)
 
@@ -90,6 +93,7 @@ class HapticsManager(context: Context) {
     val source: HapticsSource get() = effects.values.filterNotNull().map { it.kind }.toSet().let { kinds ->
         when {
             kinds.isEmpty() -> HapticsSource.None
+            kinds == setOf(Kind.Fallback) -> HapticsSource.Vibration
             kinds.size > 1 -> HapticsSource.Mixed
             Kind.Primitive in kinds -> HapticsSource.Primitives
             else -> HapticsSource.TunedEffects
@@ -213,14 +217,10 @@ class HapticsManager(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             tunedEffect(v, cue.predefined)?.let { return Resolved(it, Kind.Predefined) }
         }
-        // Compatible haptics: the phone didn't confirm support, but its predefined crisp
-        // effects usually still exist (realme answers "unknown"). Never on "no".
-        if (compatible && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { // createPredefined is API 29+
-            val unsupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                v.areEffectsSupported(cue.predefined).firstOrNull() == Vibrator.VIBRATION_EFFECT_SUPPORT_NO
-            if (!unsupported) return Resolved(VibrationEffect.createPredefined(cue.predefined), Kind.Predefined)
-        }
-        return null
+        // Last resort (user-approved in 3.6): phones with no crisp effects at all (or that don't
+        // confirm them, like realme) get a very short, light vibration instead of nothing.
+        return Resolved(fallbackEffect(v, cue), Kind.Fallback)
+
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -236,11 +236,19 @@ class HapticsManager(context: Context) {
         return VibrationEffect.createPredefined(effectId)
     }
 
+    /** 12 ms for ticks, 20 ms for clicks; gentle strength where the motor allows it. */
+    private fun fallbackEffect(v: Vibrator, cue: Cue): VibrationEffect {
+        val strong = cue.predefined == EFFECT_HEAVY_CLICK || cue.predefined == EFFECT_CLICK
+        val ms = if (strong) 20L else 12L
+        val amplitude = if (v.hasAmplitudeControl()) (if (strong) 140 else 80) else VibrationEffect.DEFAULT_AMPLITUDE
+        return VibrationEffect.createOneShot(ms, amplitude)
+    }
+
     private fun play(cue: Cue) {
         if (!enabled) return
-        val effect = effects[cue]?.effect ?: return
+        val resolved = effects[cue] ?: return
         val v = vibrator ?: return
-        vibrate(v, effect)
+        if (resolved.kind == Kind.Fallback) v.vibrate(resolved.effect) else vibrate(v, resolved.effect)
     }
 
     private fun vibrate(v: Vibrator, effect: VibrationEffect) {

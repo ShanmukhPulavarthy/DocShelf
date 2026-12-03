@@ -117,6 +117,8 @@ data class AppSettings(
     val whatsNewPopup: Boolean = true,
     /** versionCode whose What's new the user has seen (0 = fresh install). */
     val lastSeenVersion: Int = 0,
+    /** Show tabs for document types that have no files on this phone. */
+    val showAllTypes: Boolean = false,
 )
 
 /** Where Material You colours come from. */

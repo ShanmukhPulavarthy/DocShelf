@@ -131,6 +131,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setRandomFont(on: Boolean) = store.edit { it[RANDOM_FONT] = on }
 
+    suspend fun setShowAllTypes(on: Boolean) = store.edit { it[SHOW_ALL_TYPES] = on }
+
     suspend fun setCompatibleHaptics(on: Boolean) = store.edit { it[COMPAT_HAPTICS] = on }
 
     suspend fun setWhatsNewPopup(on: Boolean) = store.edit { it[WHATS_NEW_POPUP] = on }
@@ -195,6 +197,7 @@ class SettingsRepository(context: Context) {
             searchOnStart = this[SEARCH_ON_START] ?: defaults.searchOnStart,
             pdfThumbnails = this[PDF_THUMBNAILS] ?: defaults.pdfThumbnails,
             randomFont = this[RANDOM_FONT] ?: defaults.randomFont,
+            showAllTypes = this[SHOW_ALL_TYPES] ?: defaults.showAllTypes,
             compatibleHaptics = this[COMPAT_HAPTICS] ?: defaults.compatibleHaptics,
             whatsNewPopup = this[WHATS_NEW_POPUP] ?: defaults.whatsNewPopup,
             lastSeenVersion = this[LAST_SEEN_VERSION] ?: defaults.lastSeenVersion,
@@ -233,6 +236,7 @@ class SettingsRepository(context: Context) {
         val SEARCH_ON_START = booleanPreferencesKey("search_on_start")
         val PDF_THUMBNAILS = booleanPreferencesKey("pdf_thumbnails")
         val RANDOM_FONT = booleanPreferencesKey("random_font")
+        val SHOW_ALL_TYPES = booleanPreferencesKey("show_all_types")
         val COMPAT_HAPTICS = booleanPreferencesKey("compatible_haptics")
         val WHATS_NEW_POPUP = booleanPreferencesKey("whats_new_popup")
         val LAST_SEEN_VERSION = androidx.datastore.preferences.core.intPreferencesKey("last_seen_version")

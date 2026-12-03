@@ -614,62 +614,41 @@ fun FolderDetail(
     }
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.statusBarsPadding()) {
-            // One compact top bar (standard Material layout): back · name and details · search · menu.
-            // Search opens in place of the name when you tap its icon.
-            var searching by remember(folder.id) { mutableStateOf(false) }
-            val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            // The full search bar at the top (same place as on the home screen), and the folder's
+            // name and details in one compact line under it.
             Row(
-                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 2.dp).heightIn(min = 64.dp),
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { if (searching) { searching = false; query = "" } else onBack() }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = if (searching) "Close search" else "Back")
+                IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
                 }
-                if (searching) {
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text("Search in ${folder.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        trailingIcon = if (query.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { query = "" }, shapes = IconButtonDefaults.shapes()) {
-                                    Icon(painterResource(R.drawable.ic_close), "Clear search")
-                                }
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search in ${folder.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(painterResource(R.drawable.ic_close), "Clear search")
                             }
-                        } else {
-                            null
-                        },
-                        singleLine = true,
-                        shape = CircleShape,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                        modifier = Modifier.weight(1f).heightIn(min = 52.dp).focusRequester(searchFocus),
-                    )
-                    LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
-                } else {
-                    Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                        Text(folder.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            buildString {
-                                append("${entry.documents.size} ${if (entry.documents.size == 1) "file" else "files"}")
-                                if (folder.isSmart) append(" · ").append(folder.keywords.joinToString(", "))
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(onClick = { searching = true }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(painterResource(R.drawable.ic_search), contentDescription = "Search in ${folder.name}")
-                    }
-                }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    shape = CircleShape,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                )
                 Box {
                     IconButton(onClick = { menu = true }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "Folder options")
@@ -717,6 +696,23 @@ fun FolderDetail(
                         )
                     }
                 }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(folder.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(
+                    buildString {
+                        append("  ·  ${entry.documents.size} ${if (entry.documents.size == 1) "file" else "files"}")
+                        if (folder.isSmart) append(" · ").append(folder.keywords.joinToString(", "))
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
             }
             if (typeTabs.size > 2) {
                 DocTabRow(

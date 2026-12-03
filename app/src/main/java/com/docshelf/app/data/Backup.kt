@@ -256,7 +256,8 @@ class Backup(private val app: DocShelfApp) {
 
         fun fileName(kind: String): String {
             val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-            return "DocShelf-$kind-$date.docshelf"
+            // .json, so WhatsApp and file managers recognise it (a .docshelf file became ".bin").
+            return "DocShelf-$kind-$date.json"
         }
     }
 }

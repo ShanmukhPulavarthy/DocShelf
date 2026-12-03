@@ -12,13 +12,28 @@ data class Release(val version: String, val date: String, val changes: List<Chan
 /** Newest first; the first entry is the current version. Add one for every new APK (CLAUDE.md). */
 val Changelog: List<Release> = listOf(
     Release(
+        "3.6", "December 2026",
+        listOf(
+            Change("Opens in a blink", "DocShelf starts instantly again: your colours are ready straight away, and slower work waits until you're in.", R.drawable.ic_check),
+            Change("Undo with a countdown", "Messages float above New folder with a 3-second ring. Tap Undo, or just shake your phone. Deleted folders can be undone too.", R.drawable.ic_history),
+            Change("Backups made easy", "Backups are now .json files that WhatsApp and file managers recognise. Tap one, choose DocShelf, and it opens ready to import.", R.drawable.ic_backup),
+            Change("Shortcuts that come back", "A message confirms each new home-screen shortcut, icons are darker, and after changing the app icon you can add them back in a tap.", R.drawable.ic_add_home),
+            Change("APKs install again", "Install opens the APK's folder in Files: tap it there and Android's installer works as usual.", R.drawable.ic_doc_apk),
+            Change("A calmer PDF preview", "Gentler zoom, a bolder scrubber that works on every PDF, and a soft bounce when it opens.", R.drawable.ic_doc_pdf),
+            Change("Only the tabs you need", "Document types with no files on your phone are hidden. Want them all? Settings → Home screen.", R.drawable.ic_doc_all),
+            Change("Haptics on every phone", "Phones without crisp taps now get a short, light vibration instead of nothing.", R.drawable.ic_vibration),
+            Change("Talk to us", "Report a bug or suggest a feature from Settings, with your phone's details filled in.", R.drawable.ic_pin_bulb),
+            Change("Familiar and tidy", "The classic sort buttons are back, folders have their full search bar, Settings icons are centred, sliders snap to dots, and the tab underline lines up.", R.drawable.ic_star),
+        ),
+    ),
+    Release(
         "3.5", "November 2026",
         listOf(
             Change("Backup and sharing", "Save your settings and folders to a file and restore them anytime. Send chosen folders to a friend: their DocShelf finds the same files by fingerprint, even when they're named differently.", R.drawable.ic_backup),
             Change("A real PDF preview", "Pages scroll like a proper viewer, with pinch to zoom, a page scrubber on the side and an Open button. Hold a PDF's icon anywhere, even while selecting or renaming.", R.drawable.ic_doc_pdf),
             Change("On your home screen", "Add any file or folder to your home screen as its own icon, straight from its menu.", R.drawable.ic_add_home),
             Change("Discover DocShelf", "A new Features page shows everything DocShelf can do, and a short summary like this one appears after each update.", R.drawable.ic_palette),
-            Change("Random font", "Roll the dice on the Fonts tab to open a font at random; back in DocShelf, its card lights up.", R.drawable.ic_dice),
+            Change("Random font", "Tap shuffle on the Fonts tab to open a font at random; back in DocShelf, its card lights up.", R.drawable.ic_shuffle),
             Change("Haptics for more phones", "Feel no taps? Turn on Compatible haptics in Settings, made for phones like realme.", R.drawable.ic_vibration),
             Change("Smoother selecting", "Two fingers select from the very first touch on every screen, three-finger screenshots no longer select files, and the selection bar adapts to your shake action.", R.drawable.ic_select_all),
             Change("Cleaner layouts", "A compact folder header, a floating sort bar, softly fading edges, settings that look alike, centred symbols and smoother menus.", R.drawable.ic_star),

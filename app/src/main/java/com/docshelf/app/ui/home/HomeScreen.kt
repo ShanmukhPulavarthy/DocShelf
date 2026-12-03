@@ -236,7 +236,7 @@ fun HomeScreen(
     LaunchedEffect(state.isLoading) {
         if (state.isLoading) return@LaunchedEffect
         docShelf.launchTarget.collect { target ->
-            if (target == null) return@collect
+            if (target == null || target.startsWith("import:")) return@collect // backups: AppNavHost
             docShelf.launchTarget.value = null
             when {
                 target == "search" -> {
@@ -283,7 +283,7 @@ fun HomeScreen(
             DocumentAction.Info -> infoFor = document
             DocumentAction.Delete -> deleteFor = listOf(document)
             DocumentAction.AddToHome -> {
-                val (accent, container) = com.docshelf.app.ui.theme.staticDocColors(document.type, false)
+                val (accent, container) = com.docshelf.app.ui.theme.staticDocColors(document.type, true)
                 val ok = com.docshelf.app.data.Shortcuts.pinToHome(
                     context, "open:${document.id}", document.baseName, document.type.iconRes(), container, accent,
                 )
@@ -526,26 +526,6 @@ fun HomeScreen(
                     modifier = contentModifier,
                 )
             }
-            // Soft edges: the list fades into the top bar and the bottom of the screen instead of
-            // being cut off (a light, blur-free take on "progressive blur").
-            if (showMain) {
-                val surface = MaterialTheme.colorScheme.surface
-                Box(
-                    Modifier
-                        .padding(top = padding.calculateTopPadding())
-                        .fillMaxWidth()
-                        .height(18.dp)
-                        .background(Brush.verticalGradient(listOf(surface, surface.copy(alpha = 0f)))),
-                )
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .background(Brush.verticalGradient(listOf(surface.copy(alpha = 0f), surface.copy(alpha = 0.92f)))),
-                    )
-                }
-            }
         }
 
         // "+ New folder" (and, on Fonts, the dice): drawn on the top layer of the screen, not inside
@@ -592,7 +572,7 @@ fun HomeScreen(
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     ) {
-                        Icon(painterResource(R.drawable.ic_dice), contentDescription = "Open a random font")
+                        Icon(painterResource(R.drawable.ic_shuffle), contentDescription = "Open a random font")
                     }
                 }
                 ExtendedFloatingActionButton(

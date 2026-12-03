@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Restored home-screen shortcuts look their icon up by name: keep these through resource shrinking. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_pin_*,@drawable/ic_folder,@drawable/ic_edit,@drawable/ic_settings,@drawable/ic_doc_*" />
