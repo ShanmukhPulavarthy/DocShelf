@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -96,10 +97,13 @@ fun PdfPreviewDialog(
         snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { if (it > 0) onPageTurn() }
     }
     var scale by remember { mutableFloatStateOf(1f) }
-    val appear = remember { androidx.compose.animation.core.Animatable(0.85f) }
+    // Opening: grows from 60 % with a clear bounce (it was too subtle at 85 %).
+    val appear = remember { androidx.compose.animation.core.Animatable(0.6f) }
     LaunchedEffect(Unit) {
-        appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f))
+        appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 380f))
     }
+    // Zoom anchors where your fingers are (fractions of the view), not always the centre.
+    var origin by remember { mutableStateOf(androidx.compose.ui.graphics.TransformOrigin.Center) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     val shownScale by animateFloatAsState(scale, MaterialTheme.motionScheme.fastSpatialSpec(), label = "zoom")
 
@@ -115,7 +119,7 @@ fun PdfPreviewDialog(
                 .graphicsLayer {
                     scaleX = appear.value
                     scaleY = appear.value
-                    alpha = (appear.value - 0.85f).coerceIn(0f, 0.15f) / 0.15f
+                    alpha = ((appear.value - 0.6f) / 0.25f).coerceIn(0f, 1f)
                 },
         ) {
             Column {
@@ -149,7 +153,15 @@ fun PdfPreviewDialog(
                                         // Damped like a standard PDF viewer: the raw pinch ratio felt jumpy.
                                         val zoom = 1f + (event.calculateZoom() - 1f) * 0.55f
                                         val newScale = (scale * zoom).coerceIn(1f, 3f)
-                                        pan = clampPan(pan + event.calculatePan(), newScale, size.width.toFloat())
+                                        if (scale == 1f) {
+                                            // A new pinch: zoom around the point between the fingers.
+                                            val c = event.calculateCentroid()
+                                            origin = androidx.compose.ui.graphics.TransformOrigin(
+                                                (c.x / size.width).coerceIn(0f, 1f),
+                                                (c.y / size.height).coerceIn(0f, 1f),
+                                            )
+                                        }
+                                        pan = clampPan(pan + event.calculatePan(), newScale, size.width.toFloat(), origin.pivotFractionX)
                                         scale = newScale
                                         if (newScale == 1f) pan = Offset.Zero
                                         event.changes.forEach { it.consume() }
@@ -157,14 +169,23 @@ fun PdfPreviewDialog(
                                         // Zoomed in: one finger also moves sideways.
                                         val change = event.changes.first()
                                         val dx = change.position.x - change.previousPosition.x
-                                        pan = clampPan(Offset(pan.x + dx, 0f), scale, size.width.toFloat())
+                                        pan = clampPan(Offset(pan.x + dx, 0f), scale, size.width.toFloat(), origin.pivotFractionX)
                                     }
                                 } while (event.changes.any { it.pressed })
                             }
                         }
                         .pointerInput(Unit) {
                             detectTapGestures(onDoubleTap = {
-                                if (scale > 1f) { scale = 1f; pan = Offset.Zero } else scale = 2f
+                                if (scale > 1f) {
+                                    scale = 1f
+                                    pan = Offset.Zero
+                                } else {
+                                    origin = androidx.compose.ui.graphics.TransformOrigin(
+                                        (it.x / size.width).coerceIn(0f, 1f),
+                                        (it.y / size.height).coerceIn(0f, 1f),
+                                    )
+                                    scale = 2f
+                                }
                             })
                         },
                 ) {
@@ -181,6 +202,7 @@ fun PdfPreviewDialog(
                             modifier = Modifier.fillMaxSize().graphicsLayer {
                                 scaleX = shownScale
                                 scaleY = shownScale
+                                transformOrigin = origin
                                 translationX = pan.x
                             },
                         ) {
@@ -216,9 +238,10 @@ fun PdfPreviewDialog(
     }
 }
 
-private fun clampPan(p: Offset, scale: Float, width: Float): Offset {
-    val max = (width * (scale - 1f)) / 2f
-    return Offset(p.x.coerceIn(-max, max), 0f)
+/** Sideways pan limits for a zoom anchored at [ox] (0 = left edge, 1 = right edge). */
+private fun clampPan(p: Offset, scale: Float, width: Float, ox: Float = 0.5f): Offset {
+    val extra = width * (scale - 1f)
+    return Offset(p.x.coerceIn(-(1f - ox) * extra, ox * extra), 0f)
 }
 
 @Composable
@@ -321,15 +344,18 @@ private fun Scrubber(
             visible = dragging,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.offset { IntOffset(with(density) { (-76).dp.roundToPx() }, y.roundToInt()) },
+            modifier = Modifier.offset { IntOffset(with(density) { (-56).dp.roundToPx() }, y.roundToInt() - with(density) { 2.dp.roundToPx() }) },
         ) {
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary) {
-                Text(
-                    "${page + 1} / $count",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
+            // A circle with the page number centred (the total is in the bottom row).
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, shadowElevation = 4.dp, modifier = Modifier.size(48.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        "${page + 1}",
+                        style = if (page + 1 >= 100) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

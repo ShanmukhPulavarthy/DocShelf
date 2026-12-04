@@ -149,6 +149,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setFloatingSort(on: Boolean) = store.edit { it[FLOATING_SORT] = on }
 
+    suspend fun setUniversalSort(on: Boolean) = store.edit { it[UNIVERSAL_SORT] = on }
+
     suspend fun setEggFound() = store.edit { it[EGG_FOUND] = true }
 
     suspend fun setCompatibleHaptics(on: Boolean) = store.edit { it[COMPAT_HAPTICS] = on }
@@ -218,6 +220,7 @@ class SettingsRepository(context: Context) {
             randomFont = this[RANDOM_FONT] ?: defaults.randomFont,
             showAllTypes = this[SHOW_ALL_TYPES] ?: defaults.showAllTypes,
             floatingSort = this[FLOATING_SORT] ?: defaults.floatingSort,
+            universalSort = this[UNIVERSAL_SORT] ?: defaults.universalSort,
             eggFound = this[EGG_FOUND] ?: (this[ALT_SIGNATURE] == true),
             compatibleHaptics = this[COMPAT_HAPTICS] ?: defaults.compatibleHaptics,
             whatsNewPopup = this[WHATS_NEW_POPUP] ?: defaults.whatsNewPopup,
@@ -260,6 +263,7 @@ class SettingsRepository(context: Context) {
         val RANDOM_FONT = booleanPreferencesKey("random_font")
         val SHOW_ALL_TYPES = booleanPreferencesKey("show_all_types")
         val FLOATING_SORT = booleanPreferencesKey("floating_sort")
+        val UNIVERSAL_SORT = booleanPreferencesKey("universal_sort")
         val EGG_FOUND = booleanPreferencesKey("egg_found")
         val COMPAT_HAPTICS = booleanPreferencesKey("compatible_haptics")
         val WHATS_NEW_POPUP = booleanPreferencesKey("whats_new_popup")

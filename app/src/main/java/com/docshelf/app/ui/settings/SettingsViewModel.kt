@@ -100,6 +100,11 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setWhatsNewPopup(on) }
     }
 
+    fun setUniversalSort(on: Boolean) {
+        haptics.menuAction()
+        viewModelScope.launch { repository.setUniversalSort(on) }
+    }
+
     fun setFloatingSort(on: Boolean) {
         haptics.menuAction()
         viewModelScope.launch { repository.setFloatingSort(on) }

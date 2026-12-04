@@ -183,7 +183,13 @@ class HomeViewModel(
     private val documents = MutableStateFlow<List<Document>?>(null)
     private val refreshing = MutableStateFlow(false)
     private val selectedTab = MutableStateFlow(settings.value.defaultTab)
-    private val sorts = settings.map { it.sorts }.distinctUntilChanged()
+    /** Each place's sort; with "Same sort everywhere" every key resolves to the shared "all" sort. */
+    private val sorts = settings.map { s ->
+        if (!s.universalSort) s.sorts else {
+            val one = s.sorts[UNIVERSAL_KEY] ?: SortOption.Default
+            UniversalSorts(one)
+        }
+    }.distinctUntilChanged()
     private val tabOrder = settings.map { Triple(it.tabOrder, it.barOrder, it.showAllTypes) }.distinctUntilChanged()
     private var loadJob: Job? = null
 
@@ -515,6 +521,17 @@ class HomeViewModel(
     }
 
     /** Every folder with its documents, ignoring the search (for "Add to folder"). */
+    /** Every file DocShelf found (newest first), for the "add files to this folder" picker. */
+    fun allDocuments(): List<Document> = documents.value.orEmpty().sortedByDescending { it.modifiedMillis }
+
+    /** Adds files to a folder by hand (the "+" inside a folder). */
+    fun addToFolder(folder: Folder, docs: List<Document>) {
+        if (docs.isEmpty()) return
+        haptics.confirm()
+        docs.forEach { shelf.setInFolder(folder.id, it.id, true) }
+        _events.trySend(HomeEvent.Message("Added ${docs.size} ${if (docs.size == 1) "file" else "files"} to “${folder.name}”"))
+    }
+
     fun allFolders(): List<FolderEntry> {
         val all = documents.value.orEmpty()
         return shelf.data.value.folders.map { f -> FolderEntry(f, all.filter(f::contains)) }
@@ -701,8 +718,9 @@ class HomeViewModel(
     /** Sort inside one folder (remembered for that folder only). */
     fun selectFolderSort(folderId: String, field: SortField) = selectSortFor("folder:$folderId", field)
 
-    private fun selectSortFor(key: String, field: SortField) {
+    private fun selectSortFor(place: String, field: SortField) {
         haptics.sortToggle()
+        val key = if (settings.value.universalSort) UNIVERSAL_KEY else place
         val next = (settings.value.sorts[key] ?: SortOption.Default).select(field)
         viewModelScope.launch { settingsRepository.setSortFor(key, next) }
     }
@@ -744,4 +762,12 @@ internal fun sortKey(tab: DocTab, pin: String?): String = when {
     pin != null -> "folder:$pin"
     tab == DocTab.Starred -> "starred"
     else -> tab.name
+}
+
+private const val UNIVERSAL_KEY = "all"
+
+/** A sort map that answers every place with the same sort ("Same sort everywhere"). */
+private data class UniversalSorts(val sort: SortOption) : Map<String, SortOption> by emptyMap() {
+    override fun get(key: String): SortOption = sort
+    override fun containsKey(key: String) = true
 }

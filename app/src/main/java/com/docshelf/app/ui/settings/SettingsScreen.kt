@@ -164,6 +164,17 @@ fun SettingsScreen(
                             trailingContent = { Switch(checked = settings.floatingSort, onCheckedChange = viewModel::setFloatingSort) },
                             modifier = Modifier.clickable { viewModel.setFloatingSort(!settings.floatingSort) },
                         )
+                        com.docshelf.app.ui.components.SettingsItem(
+                            headlineContent = { Text("Same sort everywhere", style = MaterialTheme.typography.titleMedium) },
+                            supportingContent = {
+                                Text(
+                                    if (settings.universalSort) "One sort for every tab and folder." else "Each tab and folder remembers its own sort.",
+                                )
+                            },
+                            leadingContent = { Icon(painterResource(R.drawable.ic_sort), contentDescription = null) },
+                            trailingContent = { Switch(checked = settings.universalSort, onCheckedChange = viewModel::setUniversalSort) },
+                            modifier = Modifier.clickable { viewModel.setUniversalSort(!settings.universalSort) },
+                        )
                         ChoiceRow(
                             icon = R.drawable.ic_auto_mode,
                             title = "Wallpaper colours",

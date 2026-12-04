@@ -1,5 +1,10 @@
 package com.docshelf.app.ui.cleaner
 
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
+import com.docshelf.app.ui.home.step
+import com.docshelf.app.ui.home.typeSwipes
+import com.docshelf.app.ui.home.SubsetTypeBar
 import android.app.Activity
 import android.text.format.DateUtils
 import android.text.format.Formatter
@@ -307,24 +312,23 @@ fun CleanerScreen(
                     t.kind == DocTab.Kind.Type && s.groups.any { g -> g.documents.first().type == t.type }
                 } + DocTab.All
                 var tabName by rememberSaveable { mutableStateOf(tabs.first().name) }
+                val cleanerList = androidx.compose.foundation.lazy.rememberLazyListState()
+                val cleanerScope = rememberCoroutineScope()
+                val cleanerApp = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.docshelf.app.DocShelfApp
+                val orderedTabs = cleanerApp.settings.collectAsState().value.tabOrder.filter { it in tabs }
                 val tab = tabs.firstOrNull { it.name == tabName } ?: tabs.first()
                 val shown = if (tab == DocTab.All) s.groups else s.groups.filter { it.documents.first().type == tab.type }
                 val extras = shown.filter { it.kind == DuplicateGroup.Kind.Exact }.flatMap { g -> g.documents.drop(1).map { it.id } }
                 val allTicked = extras.isNotEmpty() && marked.containsAll(extras)
                 Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
                     // The same tab bar as the home screen (colours, icons, count badges).
-                    DocTabRow(
-                        order = tabs,
+                    // Same type bar as the home screen: reorder, tap again for the top, haptics.
+                    SubsetTypeBar(
+                        present = tabs.toSet(),
                         selected = tab,
                         countFor = { t -> if (t == DocTab.All) s.groups.size else s.groups.count { it.documents.first().type == t.type } },
-                        onSelect = { t ->
-                            viewModel.onTap()
-                            tabName = t.name
-                        },
-                        onDragStart = {},
-                        onDragSwap = {},
-                        onDrop = {},
-                        reorderable = false,
+                        onSelect = { t -> tabName = t.name },
+                        onReselect = { cleanerScope.launch { cleanerList.animateScrollToItem(0) } },
                     )
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -343,7 +347,11 @@ fun CleanerScreen(
                         }
                     }
                     LazyColumn(
-                        Modifier.fillMaxWidth().weight(1f),
+                        state = cleanerList,
+                        // Swipe sideways to the next / previous type.
+                        modifier = Modifier.fillMaxWidth().weight(1f).typeSwipes { dir ->
+                            orderedTabs.step(tab, dir)?.let { cleanerApp.haptics.tabSwitch(); tabName = it.name }
+                        },
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = padding.calculateBottomPadding() + 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {

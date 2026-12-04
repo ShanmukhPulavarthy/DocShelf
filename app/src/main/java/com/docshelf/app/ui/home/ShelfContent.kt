@@ -93,6 +93,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.positionChange
@@ -585,6 +586,8 @@ fun FolderDetail(
     onPin: () -> Unit,
     onAddToHome: () -> Unit,
     onExport: () -> Unit,
+    /** The "+" button: pick files to add to this folder. */
+    onAddFiles: () -> Unit = {},
     /** Same sort as the home screen (one setting for the whole app). */
     sort: com.docshelf.app.domain.SortOption,
     onSort: (com.docshelf.app.domain.SortField) -> Unit,
@@ -603,8 +606,20 @@ fun FolderDetail(
     val typeTabs = remember(entry.documents) {
         DocTab.entries.filter { t -> t.kind == DocTab.Kind.Type && entry.documents.any { it.type == t.type } } + DocTab.All
     }
-    var typeTabName by remember(folder.id) { mutableStateOf(DocTab.All.name) }
+    // Each folder reopens on the type you last looked at in it.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tabPrefs = remember { context.getSharedPreferences("folder_tabs", android.content.Context.MODE_PRIVATE) }
+    var typeTabName by remember(folder.id) { mutableStateOf(tabPrefs.getString(folder.id, DocTab.All.name) ?: DocTab.All.name) }
+    val folderScope = rememberCoroutineScope()
+    val shelfApp = context.applicationContext as com.docshelf.app.DocShelfApp
+    val appSettingsNow by shelfApp.settings.collectAsState()
+    fun pickType(t: DocTab) {
+        if (t.name != typeTabName) shelfApp.haptics.tabSwitch()
+        typeTabName = t.name
+        tabPrefs.edit().putString(folder.id, t.name).apply()
+    }
     val typeTab = typeTabs.firstOrNull { it.name == typeTabName } ?: DocTab.All
+    val orderedTabs = appSettingsNow.tabOrder.filter { it in typeTabs }
     val shown = remember(entry.documents, query, typeTab) {
         val q = query.trim()
         entry.documents
@@ -619,6 +634,7 @@ fun FolderDetail(
         focusManager.clearFocus()
     }
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+      Box(Modifier.fillMaxSize()) {
         Column(Modifier.statusBarsPadding()) {
             // The full search bar at the top (same place as on the home screen), and the folder's
             // name and details in one compact line under it.
@@ -721,24 +737,24 @@ fun FolderDetail(
                 )
             }
             if (typeTabs.size > 2) {
-                DocTabRow(
-                    order = typeTabs,
+                // The same type bar as the home screen: reorder, tap again for the top, haptics.
+                SubsetTypeBar(
+                    present = typeTabs.toSet(),
                     selected = typeTab,
                     countFor = { t -> if (t == DocTab.All) entry.documents.size else entry.documents.count { it.type == t.type } },
-                    onSelect = { t ->
-                        onTabTap()
-                        typeTabName = t.name
-                    },
-                    onDragStart = {},
-                    onDragSwap = {},
-                    onDrop = {},
-                    reorderable = false,
+                    onSelect = ::pickType,
+                    onReselect = { folderScope.launch { listState.animateScrollToItem(0) } },
                 )
             }
             SortButtonGroup(sort = sort, onSelect = onSort)
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxWidth().weight(1f).dragSelect(currentController.dragSelect, listState, { currentShown.map { it.id } }, { currentController }),
+                modifier = Modifier.fillMaxWidth().weight(1f)
+                    // Swipe sideways to the next / previous type, like on the home screen.
+                    .then(
+                        if (typeTabs.size > 2) Modifier.typeSwipes { dir -> orderedTabs.step(typeTab, dir)?.let(::pickType) } else Modifier,
+                    )
+                    .dragSelect(currentController.dragSelect, listState, { currentShown.map { it.id } }, { currentController }),
                 // Room at the bottom for the floating selection bar.
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -774,6 +790,20 @@ fun FolderDetail(
                 }
             }
         }
+        // "+": pick files to add to this folder.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !controller.isSelecting,
+            enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut(),
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+        ) {
+            androidx.compose.material3.ExtendedFloatingActionButton(
+                onClick = onAddFiles,
+                icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                text = { Text("Add files") },
+            )
+        }
+      }
     }
 }
 

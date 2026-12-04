@@ -152,6 +152,7 @@ fun HomeScreen(
     var folderForm by remember { mutableStateOf<FolderForm?>(null) }
     var deleteFolderFor by remember { mutableStateOf<Folder?>(null) }
     var pinFolderFor by remember { mutableStateOf<Folder?>(null) }
+    var addFilesTo by remember { mutableStateOf<FolderEntry?>(null) }
     var previewFor by remember { mutableStateOf<Document?>(null) }
     var undoPending by remember { mutableStateOf<(() -> Unit)?>(null) }
     // One scroll state per tab (and pinned folder), kept while the home screen lives.
@@ -634,12 +635,13 @@ fun HomeScreen(
                         onPin = { pinFolderFor = entry.folder },
                         onAddToHome = { addFolderToHome(entry.folder) },
                         onExport = { onExportFolder(entry.folder.id) },
+                        onAddFiles = { viewModel.onFabClick(); addFilesTo = entry },
                         // This folder's own remembered sort.
                         sort = state.sorts["folder:${entry.folder.id}"] ?: com.docshelf.app.domain.SortOption.Default,
                         onSort = { viewModel.selectFolderSort(entry.folder.id, it) },
                                                 onTabTap = viewModel::onSwipeThreshold,
                     )
-                    SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) {
+                    SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (state.isSelecting) 16.dp else 88.dp)) {
                         com.docshelf.app.ui.components.TimedSnackbar(it)
                     }
                 }
@@ -714,6 +716,19 @@ fun HomeScreen(
                 onOpenWhatsNew()
             },
             onDismiss = { scope.launch { docShelf.settingsRepository.setLastSeenVersion(versionCode) } },
+        )
+    }
+    addFilesTo?.let { entry ->
+        val inside = remember(entry) { entry.documents.map { it.id }.toSet() }
+        AddFilesSheet(
+            folder = entry.folder,
+            candidates = remember(entry) { viewModel.allDocuments().filter { it.id !in inside } },
+            onTick = viewModel::onSwipeThreshold,
+            onAdd = { docs ->
+                addFilesTo = null
+                viewModel.addToFolder(entry.folder, docs)
+            },
+            onDismiss = { addFilesTo = null },
         )
     }
     pinFolderFor?.let { folder ->
@@ -931,12 +946,16 @@ private fun TabContent(
             },
             label = "tabContent",
         ) { target ->
+          // While a switch animates, the old list is still on screen: it must not take taps (that
+          // opened a file from the old list when you tapped quickly after switching).
+          val current = target == (state.selectedPin ?: state.selectedTab)
+          Box(if (current) Modifier.fillMaxSize() else Modifier.fillMaxSize().blockTouches()) {
             if (target is String) {
                 // A pinned folder: its files, listed like a type tab.
                 val entry = state.pins.firstOrNull { it.folder.id == target }
                 DocumentList(state, null, entry?.documents.orEmpty(), target == state.selectedPin, controller, bottomPadding, listStates.getOrPut(target) { LazyListState() })
-                return@AnimatedContent
-            }
+            } else {
+            // (No early return here: a labelled return out of an inline composable breaks R8.)
             val tab = target as DocTab
             when (tab) {
                 DocTab.Starred -> {
@@ -970,6 +989,8 @@ private fun TabContent(
                 }
                 else -> DocumentList(state, tab, state.documentsFor(tab), tab == state.selectedTab && state.selectedPin == null, controller, bottomPadding, listStates.getOrPut(tab) { LazyListState() })
             }
+            }
+          }
         }
     }
 }
@@ -1055,5 +1076,12 @@ private fun TabEmptyState(tab: DocTab, query: String, modifier: Modifier = Modif
                 container = colors.container,
             )
         }
+    }
+}
+
+/** Swallows every touch (for content that is animating away). */
+private fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
     }
 }

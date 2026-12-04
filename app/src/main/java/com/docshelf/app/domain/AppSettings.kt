@@ -127,6 +127,8 @@ data class AppSettings(
     val showAllTypes: Boolean = false,
     /** Sort buttons on a floating pill (3.5 look) instead of the classic row. */
     val floatingSort: Boolean = false,
+    /** One sort for the whole app (key "all") instead of each tab / folder keeping its own. */
+    val universalSort: Boolean = false,
     /** The About easter egg has been found at least once (Features shows it unlocked). */
     val eggFound: Boolean = false,
 )

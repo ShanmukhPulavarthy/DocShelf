@@ -88,6 +88,8 @@ class ShareActivity : ComponentActivity() {
             val dark = isAppInDarkTheme(themeMode)
             DocShelfTheme(darkTheme = dark, colorSource = colorSource) {
                 var folderId by remember { mutableStateOf<String?>(null) }
+                var folderList by remember { mutableStateOf(folders) }
+                var newName by remember { mutableStateOf<String?>(null) }
                 var saving by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
                 Box(
@@ -116,7 +118,40 @@ class ShareActivity : ComponentActivity() {
                             )
                             LazyColumn(Modifier.heightIn(max = 320.dp)) {
                                 item { FolderRow(null, "No folder", R.drawable.ic_close, folderId == null) { folderId = null } }
-                                items(folders, key = { it.id }) { f ->
+                                // Make a folder right here, without leaving this sheet.
+                                item {
+                                    if (newName == null) {
+                                        FolderRow("new", "New folder…", R.drawable.ic_create_new_folder, false) {
+                                            app.haptics.menuAction()
+                                            newName = ""
+                                        }
+                                    } else {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            androidx.compose.material3.OutlinedTextField(
+                                                value = newName.orEmpty(),
+                                                onValueChange = { newName = it },
+                                                placeholder = { Text("Folder name") },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(16.dp),
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            TextButton(
+                                                onClick = {
+                                                    val name = newName.orEmpty().trim()
+                                                    if (name.isNotEmpty()) {
+                                                        app.haptics.confirm()
+                                                        val created = app.shelf.createFolder(name, emptyList())
+                                                        folderList = folderList + created
+                                                        folderId = created.id
+                                                        newName = null
+                                                    }
+                                                },
+                                                shapes = ButtonDefaults.shapes(),
+                                            ) { Text("Create") }
+                                        }
+                                    }
+                                }
+                                items(folderList, key = { it.id }) { f ->
                                     FolderRow(f.id, f.name, pinIconRes(f.pinIcon), folderId == f.id) { folderId = f.id }
                                 }
                             }
