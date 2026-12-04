@@ -1,6 +1,7 @@
 package com.docshelf.app.domain
 
-enum class ThemeMode { Light, Dark, System }
+/** [Black]: dark with pure black backgrounds (AMOLED). */
+enum class ThemeMode { Light, Dark, System, Black }
 
 /** [Opened]: last opened from DocShelf ("Recent"); never-opened files follow, newest first. */
 enum class SortField { Name, DateModified, Size, Opened }
@@ -82,6 +83,11 @@ data class SwipeAreas(
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val sort: SortOption = SortOption.Default,
+    /**
+     * Each place keeps its own sort (4.0): DocTab names ("Pdf"…), "starred" and "folder:<id>".
+     * Anything not in the map uses [SortOption.Default] (Newest).
+     */
+    val sorts: Map<String, SortOption> = emptyMap(),
     val hapticsEnabled: Boolean = true,
     /** Top tabs in the user's order (press-and-hold a tab and drag to change it). */
     val tabOrder: List<DocTab> = DocTab.entries,
@@ -119,6 +125,10 @@ data class AppSettings(
     val lastSeenVersion: Int = 0,
     /** Show tabs for document types that have no files on this phone. */
     val showAllTypes: Boolean = false,
+    /** Sort buttons on a floating pill (3.5 look) instead of the classic row. */
+    val floatingSort: Boolean = false,
+    /** The About easter egg has been found at least once (Features shows it unlocked). */
+    val eggFound: Boolean = false,
 )
 
 /** Where Material You colours come from. */

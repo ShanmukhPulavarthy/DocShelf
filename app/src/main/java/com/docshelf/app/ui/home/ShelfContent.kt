@@ -127,9 +127,15 @@ fun StarredContent(
     listState: LazyListState,
     bottomPadding: Dp,
 ) {
+    val starredIds by rememberUpdatedState(state.starred.map { it.id })
+    val currentController by rememberUpdatedState(controller)
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        // Two-finger select over the starred files (rows are keyed "s<id>").
+        modifier = Modifier.fillMaxSize().dragSelect(
+            currentController.dragSelect, listState, { starredIds }, { currentController },
+            idOf = { key -> (key as? String)?.takeIf { it.startsWith("s") }?.drop(1)?.toLongOrNull() },
+        ),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -146,7 +152,7 @@ fun StarredContent(
             return@LazyColumn
         }
         if (state.starred.isNotEmpty()) {
-            item(key = "h-starred") { SectionHeader(R.drawable.ic_star, "Starred", state.starred.size) }
+            // (No "Starred N" header: the tab already shows the count.)
             items(state.starred, key = { "s${it.id}" }) { doc ->
                 DocumentItem(doc, controller, Modifier.animateItem())
             }

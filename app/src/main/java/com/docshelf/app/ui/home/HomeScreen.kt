@@ -634,8 +634,9 @@ fun HomeScreen(
                         onPin = { pinFolderFor = entry.folder },
                         onAddToHome = { addFolderToHome(entry.folder) },
                         onExport = { onExportFolder(entry.folder.id) },
-                        sort = state.sort,
-                        onSort = viewModel::selectSort,
+                        // This folder's own remembered sort.
+                        sort = state.sorts["folder:${entry.folder.id}"] ?: com.docshelf.app.domain.SortOption.Default,
+                        onSort = { viewModel.selectFolderSort(entry.folder.id, it) },
                                                 onTabTap = viewModel::onSwipeThreshold,
                     )
                     SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)) {

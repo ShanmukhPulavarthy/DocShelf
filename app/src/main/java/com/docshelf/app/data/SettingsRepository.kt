@@ -100,6 +100,20 @@ class SettingsRepository(context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) = store.edit { it[THEME] = mode.name }
 
+    /** Sort for one place (a type tab, Starred or a folder); the others are untouched. */
+    suspend fun setSortFor(key: String, sort: SortOption) = store.edit {
+        val map = parseSorts(it[SORTS]).toMutableMap()
+        map[key] = sort
+        it[SORTS] = map.entries.joinToString(";") { (k, v) -> "$k=${v.field.name}:${if (v.ascending) 1 else 0}" }
+    }
+
+    private fun parseSorts(raw: String?): Map<String, SortOption> = raw.orEmpty().split(';').mapNotNull { e ->
+        val k = e.substringBefore('=', "").ifEmpty { return@mapNotNull null }
+        val v = e.substringAfter('=')
+        val field = enumOrNull<SortField>(v.substringBefore(':')) ?: return@mapNotNull null
+        k to SortOption(field, v.substringAfter(':') == "1")
+    }.toMap()
+
     suspend fun setSort(sort: SortOption) = store.edit {
         it[SORT_FIELD] = sort.field.name
         it[SORT_ASCENDING] = sort.ascending
@@ -132,6 +146,10 @@ class SettingsRepository(context: Context) {
     suspend fun setRandomFont(on: Boolean) = store.edit { it[RANDOM_FONT] = on }
 
     suspend fun setShowAllTypes(on: Boolean) = store.edit { it[SHOW_ALL_TYPES] = on }
+
+    suspend fun setFloatingSort(on: Boolean) = store.edit { it[FLOATING_SORT] = on }
+
+    suspend fun setEggFound() = store.edit { it[EGG_FOUND] = true }
 
     suspend fun setCompatibleHaptics(on: Boolean) = store.edit { it[COMPAT_HAPTICS] = on }
 
@@ -175,6 +193,7 @@ class SettingsRepository(context: Context) {
             } else {
                 SortOption(field, this[SORT_ASCENDING] ?: SortOption.defaultFor(field).ascending)
             },
+            sorts = parseSorts(this[SORTS]),
             hapticsEnabled = this[HAPTICS] ?: defaults.hapticsEnabled,
             tabOrder = parseTabOrder(this[TAB_ORDER]),
             barOrder = this[BAR_ORDER]?.split(',')?.filter { it.isNotBlank() }.orEmpty(),
@@ -198,6 +217,8 @@ class SettingsRepository(context: Context) {
             pdfThumbnails = this[PDF_THUMBNAILS] ?: defaults.pdfThumbnails,
             randomFont = this[RANDOM_FONT] ?: defaults.randomFont,
             showAllTypes = this[SHOW_ALL_TYPES] ?: defaults.showAllTypes,
+            floatingSort = this[FLOATING_SORT] ?: defaults.floatingSort,
+            eggFound = this[EGG_FOUND] ?: (this[ALT_SIGNATURE] == true),
             compatibleHaptics = this[COMPAT_HAPTICS] ?: defaults.compatibleHaptics,
             whatsNewPopup = this[WHATS_NEW_POPUP] ?: defaults.whatsNewPopup,
             lastSeenVersion = this[LAST_SEEN_VERSION] ?: defaults.lastSeenVersion,
@@ -212,6 +233,7 @@ class SettingsRepository(context: Context) {
     private companion object {
         val THEME = stringPreferencesKey("theme_mode")
         val SORT_FIELD = stringPreferencesKey("sort_field")
+        val SORTS = stringPreferencesKey("sorts")
         val SORT_ASCENDING = booleanPreferencesKey("sort_ascending")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
         val TAB_ORDER = stringPreferencesKey("tab_order")
@@ -237,6 +259,8 @@ class SettingsRepository(context: Context) {
         val PDF_THUMBNAILS = booleanPreferencesKey("pdf_thumbnails")
         val RANDOM_FONT = booleanPreferencesKey("random_font")
         val SHOW_ALL_TYPES = booleanPreferencesKey("show_all_types")
+        val FLOATING_SORT = booleanPreferencesKey("floating_sort")
+        val EGG_FOUND = booleanPreferencesKey("egg_found")
         val COMPAT_HAPTICS = booleanPreferencesKey("compatible_haptics")
         val WHATS_NEW_POPUP = booleanPreferencesKey("whats_new_popup")
         val LAST_SEEN_VERSION = androidx.datastore.preferences.core.intPreferencesKey("last_seen_version")

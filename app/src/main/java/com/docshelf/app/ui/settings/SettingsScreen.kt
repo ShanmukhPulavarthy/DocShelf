@@ -111,6 +111,7 @@ fun SettingsScreen(
     onOpenCleaner: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
+    val tick = rememberTick()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val appIcon by viewModel.appIcon.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -156,6 +157,13 @@ fun SettingsScreen(
                     modifier = Modifier.padding(top = 8.dp),
                 ) {
                     Column(Modifier.padding(vertical = 6.dp)) {
+                        com.docshelf.app.ui.components.SettingsItem(
+                            headlineContent = { Text("Floating sort buttons", style = MaterialTheme.typography.titleMedium) },
+                            supportingContent = { Text("Show the sort buttons on a raised pill instead of the classic row.") },
+                            leadingContent = { Icon(painterResource(R.drawable.ic_sort), contentDescription = null) },
+                            trailingContent = { Switch(checked = settings.floatingSort, onCheckedChange = viewModel::setFloatingSort) },
+                            modifier = Modifier.clickable { viewModel.setFloatingSort(!settings.floatingSort) },
+                        )
                         ChoiceRow(
                             icon = R.drawable.ic_auto_mode,
                             title = "Wallpaper colours",
@@ -216,13 +224,14 @@ fun SettingsScreen(
                         },
                         confirmButton = {
                             Button(onClick = {
+                                tick()
                                 pendingIcon = null
                                 viewModel.setAppIcon(icon)
                                 restoreList = com.docshelf.app.data.Shortcuts.remembered(context)
                             }, shapes = ButtonDefaults.shapes()) { Text("Change") }
                         },
                         dismissButton = {
-                            TextButton(onClick = { pendingIcon = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                            TextButton(onClick = { tick(); pendingIcon = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
                         },
                     )
                 }
@@ -252,7 +261,7 @@ fun SettingsScreen(
                             }
                         },
                         confirmButton = {
-                            Button(onClick = { restoreList = emptyList() }, shapes = ButtonDefaults.shapes()) { Text("Done") }
+                            Button(onClick = { tick(); restoreList = emptyList() }, shapes = ButtonDefaults.shapes()) { Text("Done") }
                         },
                     )
                 }
@@ -294,15 +303,19 @@ fun SettingsScreen(
             item {
                 Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Column(Modifier.padding(vertical = 6.dp)) {
-                        ChoiceRow(
-                            icon = R.drawable.ic_select_all,
-                            title = "Drag to select",
-                            value = settings.dragSelect,
-                            options = com.docshelf.app.domain.DragSelect.entries,
-                            label = { it.label },
-                            note = "Slide over files to select them all in one go. Start on a selected file to unselect.",
-                            onOpen = viewModel::onMenuOpen,
-                            onSelect = viewModel::setDragSelect,
+                        val twoFingers = settings.dragSelect != com.docshelf.app.domain.DragSelect.Off
+                        com.docshelf.app.ui.components.SettingsItem(
+                            headlineContent = { Text("Select with two fingers", style = MaterialTheme.typography.titleMedium) },
+                            supportingContent = { Text("Put two fingers on a file and slide to select many at once. Start on a selected file to unselect.") },
+                            leadingContent = { Icon(painterResource(R.drawable.ic_select_all), contentDescription = null) },
+                            trailingContent = {
+                                Switch(checked = twoFingers, onCheckedChange = {
+                                    viewModel.setDragSelect(if (it) com.docshelf.app.domain.DragSelect.TwoFingers else com.docshelf.app.domain.DragSelect.Off)
+                                })
+                            },
+                            modifier = Modifier.clickable {
+                                viewModel.setDragSelect(if (twoFingers) com.docshelf.app.domain.DragSelect.Off else com.docshelf.app.domain.DragSelect.TwoFingers)
+                            },
                         )
                         ChoiceRow(
                             icon = R.drawable.ic_vibration,
@@ -479,7 +492,8 @@ private fun ThemeOptions(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
         listOf(
             ThemeOption(ThemeMode.Light, "Light", R.drawable.ic_light_mode, MaterialShapes.Sunny),
             ThemeOption(ThemeMode.Dark, "Dark", R.drawable.ic_dark_mode, MaterialShapes.Cookie9Sided),
-            ThemeOption(ThemeMode.System, "System default", R.drawable.ic_auto_mode, MaterialShapes.Clover4Leaf),
+            ThemeOption(ThemeMode.System, "System", R.drawable.ic_auto_mode, MaterialShapes.Clover4Leaf),
+            ThemeOption(ThemeMode.Black, "Black", R.drawable.ic_dark_mode, MaterialShapes.Gem),
         )
     }
     Row(
@@ -861,6 +875,7 @@ private fun HomeScreenSettings(
     showAllTypes: Boolean,
     onShowAllTypes: (Boolean) -> Unit,
 ) {
+    val tick = rememberTick()
     var tabMenu by remember { mutableStateOf(false) }
     var typesDialog by remember { mutableStateOf(false) }
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -974,6 +989,7 @@ private fun HomeScreenSettings(
             confirmButton = {
                 Button(
                     onClick = {
+                        tick()
                         typesDialog = false
                         onAllDocsTypes(picked)
                     },
@@ -982,7 +998,7 @@ private fun HomeScreenSettings(
                 ) { Text("Done") }
             },
             dismissButton = {
-                TextButton(onClick = { typesDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                TextButton(onClick = { tick(); typesDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -1090,6 +1106,7 @@ private fun <T> ChoiceRow(
     onOpen: () -> Unit,
     onSelect: (T) -> Unit,
 ) {
+    val tick = rememberTick()
     var open by remember { mutableStateOf(false) }
     com.docshelf.app.ui.components.SettingsItem(
         headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
@@ -1135,6 +1152,7 @@ private fun <T> ChoiceRow(
             confirmButton = {
                 Button(
                     onClick = {
+                        tick()
                         open = false
                         if (picked != value) onSelect(picked)
                     },
@@ -1142,7 +1160,7 @@ private fun <T> ChoiceRow(
                 ) { Text("Done") }
             },
             dismissButton = {
-                TextButton(onClick = { open = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                TextButton(onClick = { tick(); open = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -1150,3 +1168,10 @@ private fun <T> ChoiceRow(
 
 /** Where "Report a bug" and "Suggest a feature" go. */
 private const val FEEDBACK_EMAIL = "echowave.pulse@gmail.com"
+
+/** A light tick for dialog buttons (Done, Cancel…), so every choice in Settings is felt. */
+@Composable
+private fun rememberTick(): () -> Unit {
+    val haptics = (LocalContext.current.applicationContext as com.docshelf.app.DocShelfApp).haptics
+    return remember(haptics) { { haptics.menuAction() } }
+}

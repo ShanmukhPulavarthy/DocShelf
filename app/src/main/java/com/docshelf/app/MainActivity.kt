@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             val mode = (newBase.applicationContext as DocShelfApp).settings.value.themeMode
             if (mode != ThemeMode.System) {
-                val night = if (mode == ThemeMode.Dark) {
+                val night = if (mode == ThemeMode.Dark || mode == ThemeMode.Black) {
                     Configuration.UI_MODE_NIGHT_YES
                 } else {
                     Configuration.UI_MODE_NIGHT_NO
@@ -89,8 +89,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            DocShelfTheme(darkTheme = dark, colorSource = settings.colorSource) {
-                AppNavHost()
+            DocShelfTheme(darkTheme = dark, colorSource = settings.colorSource, black = settings.themeMode == ThemeMode.Black) {
+                androidx.compose.runtime.CompositionLocalProvider(com.docshelf.app.ui.home.LocalFloatingSort provides settings.floatingSort) {
+                    AppNavHost()
+                }
             }
         }
     }
@@ -104,7 +106,7 @@ class MainActivity : ComponentActivity() {
         val uiModeManager = getSystemService(UiModeManager::class.java) ?: return
         val target = when (mode) {
             ThemeMode.Light -> UiModeManager.MODE_NIGHT_NO
-            ThemeMode.Dark -> UiModeManager.MODE_NIGHT_YES
+            ThemeMode.Dark, ThemeMode.Black -> UiModeManager.MODE_NIGHT_YES
             ThemeMode.System -> UiModeManager.MODE_NIGHT_AUTO
         }
         // No-op when unchanged; uiMode is in configChanges, so no Activity restart.

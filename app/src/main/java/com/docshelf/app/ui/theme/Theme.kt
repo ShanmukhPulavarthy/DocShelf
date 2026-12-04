@@ -43,7 +43,7 @@ fun isAppInDarkTheme(mode: ThemeMode): Boolean {
     }
     return when (mode) {
         ThemeMode.Light -> false
-        ThemeMode.Dark -> true
+        ThemeMode.Dark, ThemeMode.Black -> true
         ThemeMode.System -> systemDark
     }
 }
@@ -52,6 +52,8 @@ fun isAppInDarkTheme(mode: ThemeMode): Boolean {
 fun DocShelfTheme(
     darkTheme: Boolean,
     colorSource: com.docshelf.app.domain.ColorSource = com.docshelf.app.domain.ColorSource.Auto,
+    /** Black theme: pure black backgrounds (AMOLED), with the same accent colours. */
+    black: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -85,7 +87,7 @@ fun DocShelfTheme(
     }
 
     MaterialExpressiveTheme(
-        colorScheme = animateColorScheme(target),
+        colorScheme = animateColorScheme(if (black && darkTheme) target.blackened() else target),
         motionScheme = MotionScheme.expressive(),
         shapes = AppShapes,
         typography = AppTypography,
@@ -151,3 +153,16 @@ private fun animateColorScheme(target: ColorScheme): ColorScheme {
 private object NoHapticFeedback : HapticFeedback {
     override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
 }
+
+/** Pure black surfaces for AMOLED screens; containers step up just enough to stay visible. */
+private fun ColorScheme.blackened(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0D0D0F),
+    surfaceContainer = Color(0xFF131316),
+    surfaceContainerHigh = Color(0xFF1A1A1E),
+    surfaceContainerHighest = Color(0xFF222226),
+    surfaceBright = Color(0xFF2A2A2E),
+)

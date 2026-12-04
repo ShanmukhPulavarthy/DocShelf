@@ -100,6 +100,11 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setWhatsNewPopup(on) }
     }
 
+    fun setFloatingSort(on: Boolean) {
+        haptics.menuAction()
+        viewModelScope.launch { repository.setFloatingSort(on) }
+    }
+
     fun setShowAllTypes(on: Boolean) {
         haptics.menuAction()
         viewModelScope.launch { repository.setShowAllTypes(on) }
@@ -153,7 +158,10 @@ class SettingsViewModel(
     /** The 8th tap: swap the name font, play the "ta-da" haptic. */
     fun onSignatureUnlocked() {
         haptics.celebrate()
-        viewModelScope.launch { repository.setAltSignature(!settings.value.altSignature) }
+        viewModelScope.launch {
+            repository.setAltSignature(!settings.value.altSignature)
+            repository.setEggFound()
+        }
     }
 
     companion object {

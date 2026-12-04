@@ -86,6 +86,8 @@ data class HomeUiState(
     val swipe: SwipePrefs = SwipePrefs(),
     /** Folders pinned to the top bar (documents filtered by the search), in folder order. */
     val pins: List<FolderEntry> = emptyList(),
+    /** Every place's own sort (see [AppSettings.sorts]). */
+    val sorts: Map<String, SortOption> = emptyMap(),
     /** The pinned folder whose tab is open (instead of [selectedTab]), or null. */
     val selectedPin: String? = null,
     /** The whole top bar in order: [DocTab]s and pinned folder ids (String). */
@@ -181,7 +183,7 @@ class HomeViewModel(
     private val documents = MutableStateFlow<List<Document>?>(null)
     private val refreshing = MutableStateFlow(false)
     private val selectedTab = MutableStateFlow(settings.value.defaultTab)
-    private val sort = settings.map { it.sort }.distinctUntilChanged()
+    private val sorts = settings.map { it.sorts }.distinctUntilChanged()
     private val tabOrder = settings.map { Triple(it.tabOrder, it.barOrder, it.showAllTypes) }.distinctUntilChanged()
     private var loadJob: Job? = null
 
@@ -206,30 +208,49 @@ class HomeViewModel(
         val byId: Map<Long, Document>,
         val folders: List<FolderEntry>,
         val suggestions: List<FolderSuggestion>,
+        /** Each type tab sorted by its own sort (before search). */
+        val byTab: Map<DocTab, List<Document>> = emptyMap(),
+        /** Everything sorted by Starred's sort (filtered to stars later). */
+        val starredOrder: List<Document> = emptyList(),
+        val sorts: Map<String, SortOption> = emptyMap(),
     )
 
-    private val library = combine(documents, sort, shelf.data) { docs, sortOption, shelfData ->
+    private val library = combine(documents, sorts, shelf.data) { docs, sortMap, shelfData ->
         val started = SystemClock.elapsedRealtime()
-        val all = docs.orEmpty().sortedWith(sortOption.comparator { id -> shelfData.opens[id]?.lastMillis ?: 0L })
+        val opened = { id: Long -> shelfData.opens[id]?.lastMillis ?: 0L }
+        fun sortOf(key: String) = sortMap[key] ?: SortOption.Default
+        // Base order: Newest. Each tab, Starred and every folder then gets its own sort.
+        val all = docs.orEmpty().sortedWith(SortOption.Default.comparator(opened))
         val words = all.associate { it.id to nameWords(it.name) }
         val contents = folderContents(shelfData.folders, all, words)
+        val types = DocTab.entries.filter { it.kind == DocTab.Kind.Type || it == DocTab.All }
         Library(
             loaded = docs != null,
             all = all,
             byId = all.associateBy { it.id },
-            folders = shelfData.folders.mapIndexed { i, f -> FolderEntry(f, contents[i]) },
+            folders = shelfData.folders.mapIndexed { i, f ->
+                val s = sortOf("folder:${f.id}")
+                FolderEntry(f, if (s == SortOption.Default) contents[i] else contents[i].sortedWith(s.comparator(opened)))
+            },
             suggestions = if (docs != null) suggestFolders(all, shelfData) else emptyList(),
+            byTab = types.associateWith { t ->
+                val s = sortOf(t.name)
+                val list = if (t == DocTab.All) all else all.filter(t::matches)
+                if (s == SortOption.Default) list else list.sortedWith(s.comparator(opened))
+            },
+            starredOrder = sortOf("starred").let { s -> if (s == SortOption.Default) all else all.sortedWith(s.comparator(opened)) },
+            sorts = sortMap,
         ).also { Log.d("DocShelfPerf", "library: ${all.size} files in ${SystemClock.elapsedRealtime() - started} ms") }
     }.flowOn(Dispatchers.Default)
 
     val uiState: StateFlow<HomeUiState> =
         combine(
             combine(library, refreshing, combine(selectedTab, selectedPin, ::Pair), ::Triple),
-            combine(debouncedQuery, sort, tabOrder, ::Triple),
+            combine(debouncedQuery, sorts, tabOrder, ::Triple),
             scrollToTop,
             combine(shelf.data, selection, swipes, ::Triple),
             openFolderId,
-        ) { (lib, isRefreshing, tabs), (q, sortOption, orders), scrollRequest, (shelfData, selected, swipe), folderId ->
+        ) { (lib, isRefreshing, tabs), (q, sortMap, orders), scrollRequest, (shelfData, selected, swipe), folderId ->
             val all = lib.all
             val sorted = if (q.isEmpty()) all else all.filter { it.name.contains(q, ignoreCase = true) }
             val byId = lib.byId
@@ -247,7 +268,7 @@ class HomeViewModel(
                 barOrder = barOrder(order, pins.map { it.folder.id }, orders.second),
                 pins = pins,
                 selectedPin = tabs.second?.takeIf { id -> pins.any { it.folder.id == id } },
-                starred = sorted.filter { it.id in shelfData.starred },
+                starred = lib.starredOrder.filter { it.id in shelfData.starred && (q.isEmpty() || it.name.contains(q, ignoreCase = true)) },
                 starredIds = shelfData.starred,
                 frequent = shelfData.opens.entries
                     .sortedWith(compareByDescending<Map.Entry<Long, OpenStats>> { it.value.count }.thenByDescending { it.value.lastMillis })
@@ -270,9 +291,12 @@ class HomeViewModel(
                 isRefreshing = isRefreshing,
                 selectedTab = tab,
                 activeQuery = q,
-                sort = sortOption,
+                sorts = sortMap,
+                sort = sortMap[sortKey(tab, tabs.second)] ?: SortOption.Default,
                 documentsByTab = DocTab.entries.associateWith { t ->
-                    if (t == DocTab.All) sorted.filter { it.type in swipe.second } else sorted.filter(t::matches)
+                    val base = lib.byTab[t].orEmpty()
+                    val searched = if (q.isEmpty()) base else base.filter { it.name.contains(q, ignoreCase = true) }
+                    if (t == DocTab.All) searched.filter { it.type in swipe.second } else searched
                 },
                 tabOrder = order,
                 scrollToTopRequest = scrollRequest,
@@ -282,7 +306,7 @@ class HomeViewModel(
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(5_000),
-                HomeUiState(sort = settings.value.sort, tabOrder = settings.value.tabOrder),
+                HomeUiState(tabOrder = settings.value.tabOrder),
             )
 
     private var lastForeground = -1
@@ -671,10 +695,16 @@ class HomeViewModel(
         _query.value = ""
     }
 
-    fun selectSort(field: SortField) {
+    /** Sort for the open tab (or pinned folder / Starred); other places keep their own. */
+    fun selectSort(field: SortField) = selectSortFor(sortKey(selectedTab.value, uiState.value.selectedPin), field)
+
+    /** Sort inside one folder (remembered for that folder only). */
+    fun selectFolderSort(folderId: String, field: SortField) = selectSortFor("folder:$folderId", field)
+
+    private fun selectSortFor(key: String, field: SortField) {
         haptics.sortToggle()
-        val next = settings.value.sort.select(field)
-        viewModelScope.launch { settingsRepository.setSort(next) }
+        val next = (settings.value.sorts[key] ?: SortOption.Default).select(field)
+        viewModelScope.launch { settingsRepository.setSortFor(key, next) }
     }
 
     companion object {
@@ -707,4 +737,11 @@ private fun barOrder(types: List<DocTab>, pinIds: List<String>, saved: List<Stri
     types.forEach { if (it !in out) out += it }
     pinIds.forEach { if (it !in out) out += it }
     return out
+}
+
+/** Which saved sort the open place uses: a pinned folder, Starred, or the type tab. */
+internal fun sortKey(tab: DocTab, pin: String?): String = when {
+    pin != null -> "folder:$pin"
+    tab == DocTab.Starred -> "starred"
+    else -> tab.name
 }

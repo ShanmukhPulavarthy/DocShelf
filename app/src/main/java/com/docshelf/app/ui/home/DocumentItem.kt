@@ -667,6 +667,8 @@ fun Modifier.dragSelect(
     listState: LazyListState,
     ids: () -> List<Long>,
     c: () -> DocumentListController,
+    /** Turns a list item key into a file id (plain lists use the id itself). */
+    idOf: (Any) -> Long? = { it as? Long },
 ): Modifier {
     if (mode == DragSelect.Off) return this
     // Shared between the gesture and the auto-scroll loop.
@@ -680,8 +682,9 @@ fun Modifier.dragSelect(
             }
         }
     }
-    val hold = mode == DragSelect.Both || mode == DragSelect.HoldAndDrag
-    val twoFingers = mode == DragSelect.Both || mode == DragSelect.TwoFingers
+    // 4.0: only the two-finger gesture (hold-and-drag was removed to leave room for drag & drop).
+    val hold = false
+    val twoFingers = true
     return pointerInput(mode, listState) {
         val edge = 72.dp.toPx()
         val maxSpeed = 22.dp.toPx()
@@ -690,7 +693,7 @@ fun Modifier.dragSelect(
         fun idAt(y: Float): Long? {
             val info = listState.layoutInfo
             val yy = y - info.beforeContentPadding
-            return info.visibleItemsInfo.firstOrNull { yy >= it.offset && yy < it.offset + it.size }?.key as? Long
+            return info.visibleItemsInfo.firstOrNull { yy >= it.offset && yy < it.offset + it.size }?.key?.let(idOf)
         }
         fun PointerEvent.uptimeMillis(): Long = changes.maxOf { it.uptimeMillis }
         fun avgY(e: PointerEvent): Float? {

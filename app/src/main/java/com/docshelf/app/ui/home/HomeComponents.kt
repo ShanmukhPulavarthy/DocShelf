@@ -433,9 +433,18 @@ fun SortButtonGroup(
     modifier: Modifier = Modifier,
 ) {
     val fields = SortField.entries
+    // Appearance → Floating sort buttons: the 3.5 pill (raised, with its own padding).
+    val floating = LocalFloatingSort.current
+    val outer = if (floating) Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp) else modifier
+    androidx.compose.material3.Surface(
+        shape = CircleShape,
+        color = if (floating) MaterialTheme.colorScheme.surfaceContainerHigh else androidx.compose.ui.graphics.Color.Transparent,
+        shadowElevation = if (floating) 3.dp else 0.dp,
+        modifier = if (floating) outer.then(modifier) else Modifier,
+    ) {
     ButtonGroup(
         overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = if (floating) Modifier.fillMaxWidth().padding(4.dp) else modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
         fields.forEachIndexed { index, field ->
@@ -477,6 +486,7 @@ fun SortButtonGroup(
         }
     }
 }
+}
 
 /** Label for a sort button; [ascending] is null when the button is not active. */
 private fun sortLabel(field: SortField, ascending: Boolean?): String = when (field) {
@@ -513,3 +523,6 @@ private fun sortDescription(field: SortField, ascending: Boolean, active: Boolea
 
 /** A folder pinned to the tab bar. */
 data class PinTab(val id: String, val title: String, @androidx.annotation.DrawableRes val icon: Int, val count: Int)
+
+/** Appearance → Floating sort buttons (provided by MainActivity). */
+val LocalFloatingSort = androidx.compose.runtime.staticCompositionLocalOf { false }
