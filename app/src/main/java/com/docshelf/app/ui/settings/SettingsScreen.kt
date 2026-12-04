@@ -146,6 +146,70 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // After an icon-style change: a card that waits here until the shortcuts are back.
+            item {
+                val context = LocalContext.current
+                var pending by remember { mutableStateOf(com.docshelf.app.data.Shortcuts.restorePending(context)) }
+                var list by remember { mutableStateOf<List<com.docshelf.app.data.Shortcuts.Pinned>?>(null) }
+                if (pending) {
+                    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                        com.docshelf.app.ui.components.SettingsItem(
+                            headlineContent = { Text("Restore your home-screen shortcuts", style = MaterialTheme.typography.titleMedium) },
+                            supportingContent = { Text("Changing the icon style removed them. Tap to add them back.") },
+                            leadingContent = { Icon(painterResource(R.drawable.ic_add_home), contentDescription = null) },
+                            trailingContent = {
+                                IconButton(onClick = {
+                                    tick()
+                                    com.docshelf.app.data.Shortcuts.setRestorePending(context, false)
+                                    pending = false
+                                }, shapes = IconButtonDefaults.shapes()) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss") }
+                            },
+                            modifier = Modifier.clickable {
+                                tick()
+                                list = com.docshelf.app.data.Shortcuts.remembered(context)
+                            },
+                        )
+                    }
+                }
+                list?.let { items ->
+                    AlertDialog(
+                        onDismissRequest = { list = null },
+                        icon = { Icon(painterResource(R.drawable.ic_add_home), contentDescription = null) },
+                        title = { Text("Restore shortcuts") },
+                        text = {
+                            Column {
+                                Text(
+                                    "Tap Add for each shortcut you want back. Your launcher asks you to confirm each one.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                                if (items.isEmpty()) Text("All done.", style = MaterialTheme.typography.bodyLarge)
+                                items.forEach { p ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                        Text(p.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, modifier = Modifier.weight(1f))
+                                        TextButton(onClick = {
+                                            tick()
+                                            com.docshelf.app.data.Shortcuts.restore(context, p)
+                                            list = items - p
+                                        }, shapes = ButtonDefaults.shapes()) { Text("Add") }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                tick()
+                                if (items.isEmpty()) {
+                                    com.docshelf.app.data.Shortcuts.setRestorePending(context, false)
+                                    pending = false
+                                }
+                                list = null
+                            }, shapes = ButtonDefaults.shapes()) { Text("Done") }
+                        },
+                    )
+                }
+            }
             item { SectionHeader("Appearance") }
             item {
                 ThemeOptions(selected = settings.themeMode, onSelect = viewModel::selectTheme)
@@ -216,7 +280,6 @@ fun SettingsScreen(
                 // the old launcher entry). Warn first, then offer to add them back.
                 val context = LocalContext.current
                 var pendingIcon by remember { mutableStateOf<AppIcon?>(null) }
-                var restoreList by remember { mutableStateOf<List<com.docshelf.app.data.Shortcuts.Pinned>>(emptyList()) }
                 AppIconPicker(selected = appIcon, onSelect = { icon ->
                     val saved = com.docshelf.app.data.Shortcuts.remembered(context)
                     if (saved.isEmpty()) viewModel.setAppIcon(icon) else pendingIcon = icon
@@ -237,42 +300,14 @@ fun SettingsScreen(
                             Button(onClick = {
                                 tick()
                                 pendingIcon = null
+                                // Remember to offer the restore: the launcher may send you home
+                                // while it swaps the icon, so a card waits here in Settings.
+                                com.docshelf.app.data.Shortcuts.setRestorePending(context, true)
                                 viewModel.setAppIcon(icon)
-                                restoreList = com.docshelf.app.data.Shortcuts.remembered(context)
                             }, shapes = ButtonDefaults.shapes()) { Text("Change") }
                         },
                         dismissButton = {
                             TextButton(onClick = { tick(); pendingIcon = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-                        },
-                    )
-                }
-                if (restoreList.isNotEmpty()) {
-                    AlertDialog(
-                        onDismissRequest = { restoreList = emptyList() },
-                        icon = { Icon(painterResource(R.drawable.ic_add_home), contentDescription = null) },
-                        title = { Text("Restore shortcuts") },
-                        text = {
-                            Column {
-                                Text(
-                                    "Tap Add for each shortcut you want back on your home screen.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 8.dp),
-                                )
-                                restoreList.forEach { p ->
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                        Text(p.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, modifier = Modifier.weight(1f))
-                                        TextButton(onClick = {
-                                            viewModel.onMenuOpen()
-                                            com.docshelf.app.data.Shortcuts.restore(context, p)
-                                            restoreList = restoreList - p
-                                        }, shapes = ButtonDefaults.shapes()) { Text("Add") }
-                                    }
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            Button(onClick = { tick(); restoreList = emptyList() }, shapes = ButtonDefaults.shapes()) { Text("Done") }
                         },
                     )
                 }

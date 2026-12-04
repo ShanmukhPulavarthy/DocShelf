@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.unit.IntOffset
@@ -38,12 +39,25 @@ fun AppNavHost() {
     // screen first, which then opens the folder / file / search.
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.docshelf.app.DocShelfApp
     val target by app.launchTarget.collectAsState()
+    var importPreview by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.docshelf.app.data.Backup.Preview?>(null) }
+    importPreview?.let { p ->
+        com.docshelf.app.ui.backup.ImportPreviewDialog(p) { message ->
+            importPreview = null
+            if (message != null) android.widget.Toast.makeText(app, message, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(target) {
         val t = target ?: return@LaunchedEffect
         if (t.startsWith("import:")) {
-            // A backup file opened with DocShelf: straight to its import preview.
+            // A backup file opened with DocShelf: its import preview pops up over whatever
+            // screen is showing (handled below), so nothing else gets in its way.
             app.launchTarget.value = null
-            nav.navigate("backup?import=" + android.net.Uri.encode(t.removePrefix("import:"))) { launchSingleTop = true }
+            val p = com.docshelf.app.data.Backup(app).read(android.net.Uri.parse(t.removePrefix("import:")))
+            if (p == null) {
+                android.widget.Toast.makeText(app, "That file isn't a DocShelf backup", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                importPreview = p
+            }
             return@LaunchedEffect
         }
         if (nav.currentDestination?.route != Routes.HOME) nav.popBackStack(Routes.HOME, inclusive = false)

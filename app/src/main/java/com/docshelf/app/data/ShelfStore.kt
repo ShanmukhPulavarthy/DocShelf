@@ -56,6 +56,30 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
         change { d -> d.copy(folders = saved.folders) }
     }
 
+    /**
+     * Takes a file out of a folder for good: drops a hand-added link and, if the folder's keywords
+     * match it, keeps it out ([Folder.excluded]). [keepOut] = false lets it back in.
+     */
+    fun setExcluded(folderId: String, docId: Long, keepOut: Boolean) = change { d ->
+        d.copy(
+            folders = d.folders.map {
+                if (it.id != folderId) it
+                else if (keepOut) it.copy(docIds = it.docIds - docId, excluded = it.excluded + docId)
+                else it.copy(excluded = it.excluded - docId)
+            },
+        )
+    }
+
+    /** A pending imported file was found: link it and stop looking for it. */
+    fun resolvePending(folderId: String, docId: Long, size: Long, sha: String) = change { d ->
+        d.copy(
+            folders = d.folders.map {
+                if (it.id != folderId) it
+                else it.copy(docIds = it.docIds + docId, pending = it.pending.filterNot { p -> p.first == size && p.second == sha })
+            },
+        )
+    }
+
     /** Removes every folder that came from an imported backup. Returns how many. */
     fun removeImported(): Int {
         val n = _data.value.folders.count { it.importedFrom != null }
@@ -85,7 +109,9 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
     fun setInFolder(folderId: String, docId: Long, inFolder: Boolean) = change { d ->
         d.copy(
             folders = d.folders.map {
-                if (it.id != folderId) it else it.copy(docIds = if (inFolder) it.docIds + docId else it.docIds - docId)
+                if (it.id != folderId) it
+                else if (inFolder) it.copy(docIds = it.docIds + docId, excluded = it.excluded - docId)
+                else it.copy(docIds = it.docIds - docId)
             },
         )
     }
@@ -129,6 +155,8 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
                 createdMillis = f.optLong("created"),
                 pinIcon = f.optString("pin").ifEmpty { null },
                 importedFrom = f.optString("imported").ifEmpty { null },
+                excluded = f.optJSONArray("excluded").longs().toSet(),
+                pending = f.optJSONArray("pending").objects().map { it.optLong("size") to it.optString("sha256") },
             )
         }
         val opens = json.optJSONArray("opens").objects().associate {
@@ -155,6 +183,12 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
                         .put("created", f.createdMillis)
                         .apply { f.pinIcon?.let { put("pin", it) } }
                         .apply { f.importedFrom?.let { put("imported", it) } }
+                        .apply { if (f.excluded.isNotEmpty()) put("excluded", JSONArray(f.excluded.toList())) }
+                        .apply {
+                            if (f.pending.isNotEmpty()) {
+                                put("pending", JSONArray(f.pending.map { (size, sha) -> JSONObject().put("size", size).put("sha256", sha) }))
+                            }
+                        }
                 },
             ),
         )

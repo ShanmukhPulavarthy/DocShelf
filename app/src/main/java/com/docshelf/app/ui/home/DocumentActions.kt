@@ -1,5 +1,6 @@
 package com.docshelf.app.ui.home
 
+import androidx.compose.material3.Checkbox
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
@@ -94,6 +95,11 @@ fun RenameDialog(
     clashCard: @Composable (Document) -> Unit,
     /** The file's own card at the top (hold a PDF's icon to preview it). */
     header: (@Composable () -> Unit)? = null,
+    /** Smart folders, to show which ones the new name would put the file in. */
+    smartFolders: List<com.docshelf.app.domain.Folder> = emptyList(),
+    /** Keep the file out of (true) or let it back into (false) a folder, applied on Rename. */
+    onKeepOut: (com.docshelf.app.domain.Folder, Boolean) -> Unit = { _, _ -> },
+    onTick: () -> Unit = {},
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
     /** Batch rename: (this file's number, how many). Null for a single file. */
@@ -101,8 +107,18 @@ fun RenameDialog(
     /** Batch rename: go to the next file without renaming this one. */
     onSkip: (() -> Unit)? = null,
 ) {
+    // Folders the user unticked (ids); starts with the ones this file is already kept out of.
+    var keepOut by remember(document.id) { mutableStateOf(smartFolders.filter { document.id in it.excluded }.map { it.id }.toSet()) }
     var value by remember {
         mutableStateOf(TextFieldValue(document.baseName, selection = TextRange(0, document.baseName.length)))
+    }
+    fun confirm() {
+        val newFull = value.text.trim() + if (document.extension.isNotEmpty()) ".${document.extension}" else ""
+        smartFolders.filter { it.matchesKeywords(newFull) }.forEach { f ->
+            val out = f.id in keepOut
+            if (out != (document.id in f.excluded)) onKeepOut(f, out)
+        }
+        onConfirm(value.text)
     }
     val changed = value.text.trim() != document.baseName
     val error = if (changed) validate(value.text) else null
@@ -140,17 +156,51 @@ fun RenameDialog(
                         Text(error ?: "The file is renamed on the phone, for every app.")
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (canSave) onConfirm(value.text) }),
+                    keyboardActions = KeyboardActions(onDone = { if (canSave) confirm() }),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
                 if (clash != null) {
                     clashCard(clash)
                 }
+                // Smart folders whose keywords this name matches: untick one to keep the file out
+                // of it (e.g. "AC circuit" isn't for the Applied Chemistry "AC" folder).
+                val newFull = value.text.trim() + if (document.extension.isNotEmpty()) ".${document.extension}" else ""
+                val matched = smartFolders.filter { it.matchesKeywords(newFull) }
+                if (matched.isNotEmpty()) {
+                    Text(
+                        "Will also appear in",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    matched.forEach { f ->
+                        val add = f.id !in keepOut
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                                onTick()
+                                keepOut = if (add) keepOut + f.id else keepOut - f.id
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = add, onCheckedChange = {
+                                onTick()
+                                keepOut = if (it) keepOut - f.id else keepOut + f.id
+                            })
+                            Text(f.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            Text(
+                                if (add) f.keywords.joinToString(", ") else "Don't add",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (add) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(value.text) }, enabled = canSave, shapes = ButtonDefaults.shapes()) {
+            Button(onClick = { confirm() }, enabled = canSave, shapes = ButtonDefaults.shapes()) {
                 Text(if (step == null) "Rename" else if (step.first < step.second) "Save & next" else "Save")
             }
         },

@@ -12,6 +12,21 @@ data class Release(val version: String, val date: String, val changes: List<Chan
 /** Newest first; the first entry is the current version. Add one for every new APK (CLAUDE.md). */
 val Changelog: List<Release> = listOf(
     Release(
+        "4.0", "December 2026",
+        listOf(
+            Change("Sorting your way", "Every tab, Starred and each folder remember their own sort, starting at Newest. Prefer one sort for everything? Settings → Appearance.", R.drawable.ic_sort),
+            Change("Folders that know you", "Folders reopen on the type you last viewed, with the full type bar: swipe between types, reorder them, tap again to jump to the top. The Document cleaner has it too.", R.drawable.ic_folder),
+            Change("Add files from inside", "Tap Add files in any folder to pick files for it, or create a folder right from the Save to DocShelf sheet.", R.drawable.ic_add),
+            Change("Keep files out", "Remove any file from a folder, even one its keywords found. When renaming, untick a folder to keep the file out of it.", R.drawable.ic_label),
+            Change("Imports that keep looking", "Imported folders now catch files you download later, matched by fingerprint. Backups on your phone are listed for one-tap import.", R.drawable.ic_backup),
+            Change("Find duplicates", "Select files and choose Find duplicates to spot their copies and clear them out.", R.drawable.ic_cleaner),
+            Change("A better preview", "Zoom right where you pinch, a round page bubble, and a livelier opening.", R.drawable.ic_doc_pdf),
+            Change("Black theme", "A pure black theme for AMOLED screens, plus an optional floating sort bar.", R.drawable.ic_dark_mode),
+            Change("Simpler selecting", "Two-finger selection works everywhere, Starred included, and the old hold-and-drag gesture is gone to make room for what's next.", R.drawable.ic_select_all),
+            Change("Fixes and polish", "Quick taps after switching types open the right file, shortcuts can be restored from Settings after an icon change, a crisp vector app icon, and more haptics.", R.drawable.ic_check),
+        ),
+    ),
+    Release(
         "3.6", "December 2026",
         listOf(
             Change("Opens in a blink", "DocShelf starts instantly again: your colours are ready straight away, and slower work waits until you're in.", R.drawable.ic_check),

@@ -27,7 +27,7 @@ val Features: List<Change> = listOf(
     Change("Smart folders", "Give a folder a few keywords and it fills itself with every file whose name contains them, now and in future.", R.drawable.ic_label),
     Change("Pinned folders", "Pin any folder as its own tab in the top bar with a symbol of your choice, and arrange it among the document types.", R.drawable.ic_pin_cap),
     Change("Home-screen shortcuts", "Put a folder or a single file straight on your home screen, or long-press the app icon for Search, Starred and pinned folders.", R.drawable.ic_add_home),
-    Change("Select with a slide", "Press and hold a file and slide over the others, or use two fingers, to select many in one go. Start on a selected file to unselect.", R.drawable.ic_select_all),
+    Change("Two-finger select", "Put two fingers on a file and slide to select many in one go. Start on a selected file to unselect.", R.drawable.ic_select_all),
     Change("Shake to act", "With files selected, shake your phone to delete, share, star, file or rename them. Deleted something by mistake? Shake again within 3 seconds to undo.", R.drawable.ic_vibration),
     Change("Batch renaming", "Select several files and rename them one after another, with the full name always visible and clashes caught as you type.", R.drawable.ic_edit),
     Change("Save from any app", "Share a document from WhatsApp, Gmail or anywhere else to DocShelf and drop it straight into a folder.", R.drawable.ic_share),

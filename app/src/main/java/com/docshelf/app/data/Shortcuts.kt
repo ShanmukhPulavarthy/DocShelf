@@ -54,6 +54,13 @@ object Shortcuts {
 
     fun forget(context: Context, target: String) = store(context).edit().remove(target).apply()
 
+    private fun flags(context: Context) = context.getSharedPreferences("home_shortcuts_state", Context.MODE_PRIVATE)
+
+    /** Set after an icon-style change: Settings keeps showing "Restore shortcuts" until done. */
+    fun restorePending(context: Context): Boolean = flags(context).getBoolean("restore", false)
+
+    fun setRestorePending(context: Context, on: Boolean) = flags(context).edit().putBoolean("restore", on).apply()
+
     internal fun remember(context: Context, p: Pinned) = store(context).edit()
         .putString(p.target, listOf(p.target, p.label, p.iconName, p.background, p.tint).joinToString("\u0001")).apply()
 

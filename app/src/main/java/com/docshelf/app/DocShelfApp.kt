@@ -54,6 +54,8 @@ class DocShelfApp : Application() {
     /** Created on first use (only when an APK card is shown). */
     val apkInfo: ApkInfoLoader by lazy { ApkInfoLoader(this) }
     val pdfPages: com.docshelf.app.data.PdfPages by lazy { com.docshelf.app.data.PdfPages(this) }
+    /** One backup helper for the app (it remembers which files it already checked). */
+    val backup: com.docshelf.app.data.Backup by lazy { com.docshelf.app.data.Backup(this) }
 
     /**
      * Current settings. The first value is read synchronously, before any Activity starts,

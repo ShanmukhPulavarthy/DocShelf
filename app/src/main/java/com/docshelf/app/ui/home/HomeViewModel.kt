@@ -149,6 +149,8 @@ class HomeViewModel(
     private val fileActions: FileActions,
     private val pageCounter: PageCounter,
     private val shelf: ShelfStore,
+    /** Looks for files imported folders are still waiting for (see Backup.matchPending). */
+    private val pendingMatcher: suspend (List<Document>) -> Unit = {},
 ) : ViewModel() {
 
     private val openFolderId = MutableStateFlow<String?>(null)
@@ -347,6 +349,8 @@ class HomeViewModel(
                 emptyList()
             }
             documents.value = result
+            // Files an imported folder is still waiting for (downloaded after the import).
+            launch { runCatching { pendingMatcher(result) } }
             countPages(result)
             if (refreshing.value) {
                 // Let the expressive refresh indicator be seen instead of flickering.
@@ -485,6 +489,35 @@ class HomeViewModel(
         )
     }
 
+    /**
+     * Takes files out of a folder. Hand-added links are dropped; files the folder's keywords match
+     * are kept out from now on (so "AC circuit" stays out of an Applied Chemistry "AC" folder).
+     */
+    fun removeFromFolder(folder: Folder, docs: List<Document>) {
+        if (docs.isEmpty()) return
+        haptics.confirm()
+        selection.value = emptySet()
+        docs.forEach { shelf.setExcluded(folder.id, it.id, keepOut = true) }
+        val before = folder
+        _events.trySend(
+            HomeEvent.Message(
+                if (docs.size == 1) "Removed “${docs[0].name}” from “${folder.name}”" else "Removed ${docs.size} files from “${folder.name}”",
+                onUndo = {
+                    haptics.confirm()
+                    docs.forEach { d ->
+                        shelf.setExcluded(folder.id, d.id, keepOut = false)
+                        if (d.id in before.docIds) shelf.setInFolder(folder.id, d.id, true)
+                    }
+                },
+            ),
+        )
+    }
+
+    fun smartFolders(): List<Folder> = shelf.data.value.folders.filter { it.isSmart }
+
+    /** From the rename dialog: keep a file out of (or let it back into) a smart folder. */
+    fun keepOut(folder: Folder, document: Document, out: Boolean) = shelf.setExcluded(folder.id, document.id, out)
+
     fun setInFolder(folder: Folder, document: Document, inFolder: Boolean) {
         haptics.menuAction()
         shelf.setInFolder(folder.id, document.id, inFolder)
@@ -620,8 +653,10 @@ class HomeViewModel(
         return documents.value.orEmpty().filter { it.id in ids }
     }
 
-    fun deleteSelected() {
-        val docs = selectedDocuments()
+    fun deleteSelected() = deleteMany(selectedDocuments())
+
+    /** Several files to the trash (one Undo), e.g. the extra copies from Find duplicates. */
+    fun deleteMany(docs: List<Document>) {
         if (docs.isEmpty()) return
         selection.value = emptySet()
         viewModelScope.launch {
@@ -732,7 +767,7 @@ class HomeViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as DocShelfApp
-                HomeViewModel(app.settings, app.settingsRepository, app.documentRepository, app.haptics, app.fileActions, app.pageCounter, app.shelf)
+                HomeViewModel(app.settings, app.settingsRepository, app.documentRepository, app.haptics, app.fileActions, app.pageCounter, app.shelf, app.backup::matchPending)
             }
         }
     }

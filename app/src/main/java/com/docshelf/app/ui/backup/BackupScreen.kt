@@ -89,6 +89,10 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null, importUri:
     var progress by remember { mutableFloatStateOf(0f) }
     var preview by remember { mutableStateOf<Backup.Preview?>(null) }
     var canUndo by remember { mutableStateOf(backup.canUndoSettings) }
+    var found by remember { mutableStateOf<List<Backup.Found>>(emptyList()) }
+    var showAllFound by remember { mutableStateOf(false) }
+    // Look again after each export or import, so the list stays current.
+    androidx.compose.runtime.LaunchedEffect(busy, preview) { if (busy == null && preview == null) found = backup.findBackups() }
 
     val options = Backup.ExportOptions(
         settings = what != What.Folders,
@@ -301,12 +305,53 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null, importUri:
             }
 
             item { Header("Import") }
+            // Backups already on this phone (also your backup history): one tap to import.
+            if (found.isNotEmpty()) {
+                item {
+                    Card {
+                        Column(Modifier.padding(vertical = 6.dp)) {
+                            Text(
+                                "Found on this phone",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+                            )
+                            found.take(if (showAllFound) found.size else 4).forEach { f ->
+                                com.docshelf.app.ui.components.SettingsItem(
+                                    headlineContent = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    supportingContent = {
+                                        Text(
+                                            android.text.format.DateUtils.getRelativeTimeSpanString(f.modifiedMillis).toString() +
+                                                " · " + android.text.format.Formatter.formatShortFileSize(context, f.sizeBytes),
+                                        )
+                                    },
+                                    leadingContent = { Icon(painterResource(R.drawable.ic_history), contentDescription = null) },
+                                    trailingContent = { Text("Import", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) },
+                                    modifier = Modifier.clickable {
+                                        app.haptics.menuAction()
+                                        scope.launch {
+                                            val p = backup.read(f.uri)
+                                            if (p == null) snackbar.showSnackbar("That file isn't a DocShelf backup") else preview = p
+                                        }
+                                    },
+                                )
+                            }
+                            if (found.size > 4) {
+                                TextButton(
+                                    onClick = { app.haptics.menuAction(); showAllFound = !showAllFound },
+                                    shapes = ButtonDefaults.shapes(),
+                                    modifier = Modifier.padding(start = 8.dp),
+                                ) { Text(if (showAllFound) "Show fewer" else "Show all ${found.size}") }
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 Card {
                     Column {
                         com.docshelf.app.ui.components.SettingsItem(
-                            headlineContent = { Text("Import a backup", style = MaterialTheme.typography.titleMedium) },
-                            supportingContent = { Text("Open a .docshelf file from you or a friend. You'll see what's inside before anything changes.") },
+                            headlineContent = { Text("Choose a file…", style = MaterialTheme.typography.titleMedium) },
+                            supportingContent = { Text("Pick a backup file from anywhere. You'll see what's inside before anything changes.") },
                             leadingContent = { Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null) },
                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                             modifier = Modifier.clickable(enabled = busy == null) { openLauncher.launch(arrayOf("*/*")) },
@@ -344,72 +389,91 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null, importUri:
     }
 
     preview?.let { p ->
-        var useSettings by remember(p) { mutableStateOf(p.hasSettings) }
-        var useFolders by remember(p) { mutableStateOf(p.folders.isNotEmpty()) }
-        var replace by remember(p) { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { if (busy == null) preview = null },
-            icon = { Icon(painterResource(R.drawable.ic_backup), contentDescription = null) },
-            title = { Text("Import backup") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (p.tooNew) {
-                        Text(
-                            "This backup is from a newer DocShelf. Everything this version understands will be imported.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.tertiary,
-                        )
-                    }
-                    if (p.hasSettings) {
-                        CheckRow("Settings", "Replaces your preferences. You can undo this.", useSettings) { useSettings = it }
-                    }
-                    if (p.folders.isNotEmpty()) {
-                        CheckRow(
-                            "${p.folders.size} ${if (p.folders.size == 1) "folder" else "folders"}",
-                            p.folders.joinToString(", ") + if (p.fileCount > 0) " · ${p.fileCount} file fingerprints" else "",
-                            useFolders,
-                        ) { useFolders = it }
-                        if (useFolders) {
-                            RadioRow("Add to my folders", !replace) { replace = false }
-                            RadioRow("Replace my folders (you can undo this)", replace) { replace = true }
-                        }
-                    }
-                    busy?.let {
-                        Text(it, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
-                        LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        ImportPreviewDialog(p) { message ->
+            preview = null
+            canUndo = backup.canUndoSettings
+            if (message != null) scope.launch { snackbar.showSnackbar(message) }
+        }
+    }
+}
+
+/**
+ * "Import backup": what's inside, what to apply, add or replace. Used on the Backup page and,
+ * for a file opened with DocShelf from another app, on top of whatever screen is showing.
+ * [onClose] gets the result message, or null when cancelled.
+ */
+@Composable
+fun ImportPreviewDialog(p: Backup.Preview, onClose: (String?) -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext as DocShelfApp
+    val backup = remember { context.backup }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var useSettings by remember(p) { mutableStateOf(p.hasSettings) }
+    var useFolders by remember(p) { mutableStateOf(p.folders.isNotEmpty()) }
+    var replace by remember(p) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (busy == null) onClose(null) },
+        icon = { Icon(painterResource(R.drawable.ic_backup), contentDescription = null) },
+        title = { Text("Import backup") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (p.tooNew) {
+                    Text(
+                        "This backup is from a newer DocShelf. Everything this version understands will be imported.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+                if (p.hasSettings) {
+                    CheckRow("Settings", "Replaces your preferences. You can undo this.", useSettings) { useSettings = it }
+                }
+                if (p.folders.isNotEmpty()) {
+                    CheckRow(
+                        "${p.folders.size} ${if (p.folders.size == 1) "folder" else "folders"}",
+                        p.folders.joinToString(", ") + if (p.fileCount > 0) " · ${p.fileCount} file fingerprints" else "",
+                        useFolders,
+                    ) { useFolders = it }
+                    if (useFolders) {
+                        RadioRow("Add to my folders", !replace) { replace = false }
+                        RadioRow("Replace my folders (you can undo this)", replace) { replace = true }
                     }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        scope.launch {
-                            busy = if (useFolders && p.fileCount > 0) "Finding matching files…" else "Importing…"
-                            progress = 0f
-                            val r = backup.import(p, useSettings, useFolders, replace) { done, total ->
-                                progress = if (total == 0) 0f else done.toFloat() / total
-                            }
-                            busy = null
-                            preview = null
-                            canUndo = backup.canUndoSettings
-                            app.haptics.confirm()
-                            snackbar.showSnackbar(
-                                buildList {
-                                    if (r.settings) add("Settings imported")
-                                    if (useFolders) add("${r.folders} ${if (r.folders == 1) "folder" else "folders"}" + if (r.filesTotal > 0) ", ${r.filesMatched} of ${r.filesTotal} files found" else "")
-                                }.joinToString(" · ").ifEmpty { "Nothing imported" },
-                            )
+                busy?.let {
+                    Text(it, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                    LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    app.haptics.menuAction()
+                    scope.launch {
+                        busy = if (useFolders && p.fileCount > 0) "Finding matching files…" else "Importing…"
+                        progress = 0f
+                        val r = backup.import(p, useSettings, useFolders, replace) { done, total ->
+                            progress = if (total == 0) 0f else done.toFloat() / total
                         }
-                    },
-                    enabled = busy == null && (useSettings || useFolders),
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Import") }
-            },
-            dismissButton = {
-                TextButton(onClick = { preview = null }, enabled = busy == null, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
-        )
-    }
+                        busy = null
+                        app.haptics.confirm()
+                        onClose(
+                            buildList {
+                                if (r.settings) add("Settings imported")
+                                if (useFolders) add("${r.folders} ${if (r.folders == 1) "folder" else "folders"}" + if (r.filesTotal > 0) ", ${r.filesMatched} of ${r.filesTotal} files found" else "")
+                            }.joinToString(" · ").ifEmpty { "Nothing imported" },
+                        )
+                    }
+                },
+                enabled = busy == null && (useSettings || useFolders),
+                shapes = ButtonDefaults.shapes(),
+            ) { Text("Import") }
+        },
+        dismissButton = {
+            TextButton(onClick = { app.haptics.menuAction(); onClose(null) }, enabled = busy == null, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable

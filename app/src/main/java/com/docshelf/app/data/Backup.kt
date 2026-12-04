@@ -163,6 +163,7 @@ class Backup(private val app: DocShelfApp) {
             for (i in 0 until arr.length()) {
                 val f = arr.getJSONObject(i)
                 val ids = HashSet<Long>()
+                val notFound = ArrayList<Pair<Long, String>>()
                 val files = f.optJSONArray("files") ?: JSONArray()
                 for (j in 0 until files.length()) {
                     val file = files.getJSONObject(j)
@@ -173,6 +174,9 @@ class Backup(private val app: DocShelfApp) {
                     if (hit != null) {
                         ids += hit.id
                         matched++
+                    } else if (hash.isNotEmpty()) {
+                        // Not on this phone yet: keep looking for it (e.g. downloaded later).
+                        notFound += file.optLong("size", -1) to hash
                     }
                     onProgress(++done, wanted)
                 }
@@ -188,6 +192,7 @@ class Backup(private val app: DocShelfApp) {
                     docIds = ids,
                     pinIcon = f.optString("pin").ifEmpty { null },
                     importedFrom = tag,
+                    pending = notFound,
                 )
             }
             // Drop hand-added ids that the folder's own keywords already match.
@@ -207,6 +212,42 @@ class Backup(private val app: DocShelfApp) {
     }
 
     /** True while there's an import to undo (settings and/or folders). */
+    /** A backup file found on the phone. */
+    data class Found(val uri: Uri, val name: String, val modifiedMillis: Long, val sizeBytes: Long)
+
+    /**
+     * DocShelf backups anywhere in storage (Downloads, WhatsApp Documents…), newest first: files
+     * named "DocShelf-….json" (or the older ".docshelf"). One MediaStore query, no file reading.
+     */
+    suspend fun findBackups(): List<Found> = withContext(Dispatchers.IO) {
+        runCatching {
+            val files = android.provider.MediaStore.Files.getContentUri("external")
+            val cols = arrayOf(
+                android.provider.MediaStore.MediaColumns._ID,
+                android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
+                android.provider.MediaStore.MediaColumns.DATE_MODIFIED,
+                android.provider.MediaStore.MediaColumns.SIZE,
+            )
+            val where = "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND " +
+                "(${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? OR ${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?)"
+            resolver.query(files, cols, where, arrayOf("DocShelf-%", "%.json", "%.docshelf"),
+                "${android.provider.MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        add(
+                            Found(
+                                android.content.ContentUris.withAppendedId(files, c.getLong(0)),
+                                c.getString(1).orEmpty(),
+                                c.getLong(2) * 1000,
+                                c.getLong(3),
+                            ),
+                        )
+                    }
+                }
+            }.orEmpty()
+        }.getOrDefault(emptyList())
+    }
+
     val canUndoSettings: Boolean get() = undoFile.exists() || undoFolders.exists()
 
     /** Puts back the settings and folders from before the first import since the last undo. */
@@ -233,6 +274,33 @@ class Backup(private val app: DocShelfApp) {
         app.settingsRepository.importPrefs(json, clearFirst) // skips the icon entry (unknown type)
         json.optJSONObject(ICON_KEY)?.optString("v")?.let { name ->
             AppIcon.entries.firstOrNull { it.name == name }?.let { runCatching { AppIconManager(app).set(it) } }
+        }
+    }
+
+    // Files already checked this session that matched nothing (id:modified), so a same-size file
+    // that isn't a match is hashed at most once per app run.
+    private val checked = HashSet<String>()
+
+    /**
+     * Imported folders' files that weren't on the phone at import time: after each scan, new
+     * files of exactly the same size are fingerprinted, and a match is added to its folder.
+     * Almost every file is skipped on size alone, so this costs next to nothing.
+     */
+    suspend fun matchPending(documents: List<Document>) = withContext(Dispatchers.IO) {
+        val folders = app.shelf.data.value.folders.filter { it.pending.isNotEmpty() }
+        if (folders.isEmpty()) return@withContext
+        val wanted = folders.flatMap { f -> f.pending.map { it.first } }.toSet()
+        val candidates = documents.filter { it.sizeBytes in wanted && "${it.id}:${it.modifiedMillis}" !in checked }
+        for (doc in candidates) {
+            val hash = sha256(doc.uri) ?: continue
+            var used = false
+            folders.forEach { f ->
+                if (f.pending.any { it.first == doc.sizeBytes && it.second == hash } && doc.id !in f.excluded) {
+                    app.shelf.resolvePending(f.id, doc.id, doc.sizeBytes, hash)
+                    used = true
+                }
+            }
+            if (!used) checked += "${doc.id}:${doc.modifiedMillis}"
         }
     }
 
@@ -263,4 +331,4 @@ class Backup(private val app: DocShelfApp) {
 }
 
 /** The app's single [Backup] helper. */
-val Context.backup: Backup get() = Backup(applicationContext as DocShelfApp)
+val Context.backup: Backup get() = (applicationContext as DocShelfApp).backup

@@ -17,11 +17,18 @@ data class Folder(
     val pinIcon: String? = null,
     /** Set when the folder came from an imported backup (lets you remove imported folders). */
     val importedFrom: String? = null,
+    /** Files kept out even though a keyword matches (e.g. "AC circuit" in an Applied Chemistry "AC" folder). */
+    val excluded: Set<Long> = emptySet(),
+    /**
+     * Files from an imported backup not found yet: (size, SHA-256). When a matching file appears
+     * later (e.g. downloaded after the import), it's added and removed from this list.
+     */
+    val pending: List<Pair<Long, String>> = emptyList(),
 ) {
     val isSmart: Boolean get() = keywords.isNotEmpty()
 
     fun contains(document: Document): Boolean =
-        document.id in docIds || matchesKeywords(document.name)
+        document.id !in excluded && (document.id in docIds || matchesKeywords(document.name))
 
     fun matchesKeywords(name: String): Boolean = keywords.any { nameHasKeyword(name, it) }
 }
@@ -161,7 +168,8 @@ fun folderContents(folders: List<Folder>, documents: List<Document>, words: Map<
     folders.map { f ->
         val wanted = f.keywords.map(::keywordWords).filter { it.isNotEmpty() }
         documents.filter { d ->
-            d.id in f.docIds || (wanted.isNotEmpty() && words[d.id].let { w -> w != null && wanted.any { wordsHaveKeyword(w, it) } })
+            d.id !in f.excluded &&
+                (d.id in f.docIds || (wanted.isNotEmpty() && words[d.id].let { w -> w != null && wanted.any { wordsHaveKeyword(w, it) } }))
         }
     }
 

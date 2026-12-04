@@ -153,6 +153,7 @@ fun HomeScreen(
     var deleteFolderFor by remember { mutableStateOf<Folder?>(null) }
     var pinFolderFor by remember { mutableStateOf<Folder?>(null) }
     var addFilesTo by remember { mutableStateOf<FolderEntry?>(null) }
+    var dupesFor by remember { mutableStateOf<List<Document>?>(null) }
     var previewFor by remember { mutableStateOf<Document?>(null) }
     var undoPending by remember { mutableStateOf<(() -> Unit)?>(null) }
     // One scroll state per tab (and pinned folder), kept while the home screen lives.
@@ -278,7 +279,7 @@ fun HomeScreen(
             DocumentAction.OpenWith -> showResult(context.openDocumentWith(document), document)
             DocumentAction.Share -> showResult(context.shareDocument(document), document)
             DocumentAction.AddToFolder -> addToFolderFor = listOf(document)
-            DocumentAction.RemoveFromFolder -> inFolder?.let { viewModel.setInFolder(it, document, false) }
+            DocumentAction.RemoveFromFolder -> inFolder?.let { viewModel.removeFromFolder(it, listOf(document)) }
             DocumentAction.Select -> viewModel.toggleSelected(document)
             DocumentAction.Rename -> startRename(listOf(document))
             DocumentAction.Info -> infoFor = document
@@ -380,6 +381,10 @@ fun HomeScreen(
                 deleteFor = viewModel.selectedDocuments().takeIf { it.isNotEmpty() }
             },
             shakeAction = viewModel.shakeAction,
+            onFindDuplicates = { viewModel.onMenuAction(); dupesFor = viewModel.selectedDocuments() },
+            onRemoveFromFolder = state.openFolder?.folder?.let { folder ->
+                { viewModel.onMenuAction(); viewModel.removeFromFolder(folder, viewModel.selectedDocuments()) }
+            },
             onCopy = {
                 viewModel.onMenuAction()
                 copying = viewModel.selectedDocuments()
@@ -718,6 +723,18 @@ fun HomeScreen(
             onDismiss = { scope.launch { docShelf.settingsRepository.setLastSeenVersion(versionCode) } },
         )
     }
+    dupesFor?.let { docs ->
+        DuplicatesDialog(
+            selected = docs,
+            all = remember(docs) { viewModel.allDocuments() },
+            onTrash = { extras ->
+                dupesFor = null
+                viewModel.clearSelection()
+                deleteFor = extras
+            },
+            onDismiss = { dupesFor = null },
+        )
+    }
     addFilesTo?.let { entry ->
         val inside = remember(entry) { entry.documents.map { it.id }.toSet() }
         AddFilesSheet(
@@ -774,6 +791,10 @@ fun HomeScreen(
             validate = { viewModel.validateName(document, it) },
             existing = { viewModel.findNameClash(document, it) },
             header = { RenameHeader(document, controller) },
+            // All smart folders (not the search-filtered list).
+            smartFolders = remember(state.folders) { viewModel.smartFolders() },
+            onKeepOut = { folder, out -> viewModel.keepOut(folder, document, out) },
+            onTick = viewModel::onSwipeThreshold,
             clashCard = { clash ->
                 ClashCard(clash, controller) { other, action ->
                     when (action) {
@@ -803,7 +824,11 @@ fun HomeScreen(
             hasTrash = viewModel.hasTrash,
             onConfirm = {
                 deleteFor = null
-                if (state.isSelecting) viewModel.deleteSelected() else viewModel.delete(docs[0])
+                when {
+                    state.isSelecting -> viewModel.deleteSelected()
+                    docs.size > 1 -> viewModel.deleteMany(docs)
+                    else -> viewModel.delete(docs[0])
+                }
             },
             onDismiss = { deleteFor = null },
         )

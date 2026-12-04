@@ -471,7 +471,8 @@ private fun CompactMenu(document: Document, c: DocumentListController) {
         }
         HorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 12.dp))
         MenuRow(R.drawable.ic_create_new_folder, "Add to folder") { c.onAction(document, DocumentAction.AddToFolder) }
-        if (c.currentFolder != null && document.id in c.currentFolder.docIds) {
+        // Inside a folder: any file can be taken out, including ones its keywords found.
+        if (c.currentFolder != null) {
             MenuRow(R.drawable.ic_close, "Remove from folder") { c.onAction(document, DocumentAction.RemoveFromFolder) }
         }
         MenuRow(R.drawable.ic_check, "Select") { c.onAction(document, DocumentAction.Select) }
@@ -564,6 +565,10 @@ fun SelectionBar(
     modifier: Modifier = Modifier,
     /** What shaking does; that action moves into ⋮ and Rename takes its place on the bar. */
     shakeAction: ShakeAction = ShakeAction.Off,
+    /** Inside a folder: take the selected files out of it (they stay out, even by keyword). */
+    onRemoveFromFolder: (() -> Unit)? = null,
+    /** Look for copies of the selected files. */
+    onFindDuplicates: (() -> Unit)? = null,
 ) {
     var more by remember { mutableStateOf(false) }
     Surface(
@@ -610,6 +615,8 @@ fun SelectionBar(
                 if (renameAct != null && renameAct !in onBar) add(renameAct)
                 primary.filter { it !in onBar }.forEach { add(it) }
                 add(BarAction("copy", R.drawable.ic_copy, "Copy to…", onCopy))
+                onFindDuplicates?.let { add(BarAction("dupes", R.drawable.ic_cleaner, "Find duplicates", it)) }
+                onRemoveFromFolder?.let { add(BarAction("unfolder", R.drawable.ic_close, "Remove from folder", it)) }
             }
             onBar.forEach { a ->
                 IconButton(onClick = a.onClick, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
