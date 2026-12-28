@@ -88,3 +88,7 @@ or open an [issue](https://github.com/ShanmukhPulavarthy/DocShelf/issues).
 ---
 
 Idea by **Shanmukh #2**.
+
+## License
+
+DocShelf is released under the [MIT License](LICENSE).
