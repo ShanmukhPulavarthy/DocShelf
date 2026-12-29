@@ -11,7 +11,7 @@ quick previews and a design that follows Google's Material 3 Expressive style.
 
 ## Download
 
-Get the latest **DocShelf-vX.Y.apk** from the [Releases page](https://github.com/ShanmukhPulavarthy/DocShelf/releases/latest)
+Get the latest **DocShelf-v4.0.apk** from the [Releases page](https://github.com/ShanmukhPulavarthy/DocShelf/releases/latest)
 and open it on your phone. Android asks once to allow installs from your browser or file manager.
 New versions install over the old one and keep your folders, stars and settings.
 
