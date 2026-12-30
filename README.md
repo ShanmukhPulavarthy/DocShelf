@@ -1,95 +1,293 @@
-<img width="3264" height="1632" alt="DocShelf Banner" src="https://github.com/user-attachments/assets/06f98f0f-416d-4377-bc9d-9c9231e12d6f" />
-# DocShelf
+<p align="center">
+  <img width="100%" alt="DocShelf banner" src="docs/readme/banner.jpg" />
+</p>
 
-**All your documents, beautifully organised.** DocShelf finds every PDF, Word, PowerPoint, Excel,
-text, font and APK file on your Android phone and puts them on one tidy shelf, with smart folders,
-quick previews and a design that follows Google's Material 3 Expressive style.
+<p align="center">
+  <b>Every document on your phone, on one tidy shelf.</b><br>
+  Find, organise and open your PDFs, Office files, fonts and APKs in seconds,<br>
+  with smart folders that sort themselves and never move a single file.
+</p>
 
-[![Latest release](https://img.shields.io/github/v/release/ShanmukhPulavarthy/DocShelf?label=download&sort=semver)](https://github.com/ShanmukhPulavarthy/DocShelf/releases/latest)
-![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
-![No internet permission](https://img.shields.io/badge/internet-not%20used-success)
+<p align="center">
+  <a href="https://github.com/ShanmukhPulavarthy/DocShelf/releases/latest"><img alt="Download latest" src="https://img.shields.io/github/v/release/ShanmukhPulavarthy/DocShelf?style=for-the-badge&label=Download&color=8F4C38&logo=android&logoColor=white&sort=semver"></a>
+  <a href="https://github.com/ShanmukhPulavarthy/DocShelf/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/ShanmukhPulavarthy/DocShelf/total?style=for-the-badge&color=6750A4&label=Downloads"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/ShanmukhPulavarthy/DocShelf"><img alt="Get it on Obtainium" src="https://img.shields.io/badge/Obtainium-Add%20DocShelf-5B4B00?style=for-the-badge&logo=github&logoColor=white"></a>
+</p>
 
-## Download
+<p align="center">
+  <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white">
+  <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack%20Compose-M3%20Expressive-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white">
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/ShanmukhPulavarthy/DocShelf?style=flat-square&color=8F4C38"></a>
+  <a href="https://github.com/ShanmukhPulavarthy/DocShelf/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/ShanmukhPulavarthy/DocShelf?style=flat-square&color=F6B100"></a>
+</p>
 
-Get the latest **DocShelf-v4.0.apk** from the [Releases page](https://github.com/ShanmukhPulavarthy/DocShelf/releases/latest)
-and open it on your phone. Android asks once to allow installs from your browser or file manager.
-New versions install over the old one and keep your folders, stars and settings.
+<p align="center"><img src="docs/readme/chips.svg" height="40" alt="Kotlin · Jetpack Compose · Material 3 Expressive · No internet permission · Open source"></p>
 
-## Features
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
-**Find everything**
-- Tabs for PDF, Word, PowerPoint, Excel, Text, Fonts and APKs, plus All Docs and Starred, with live counts.
-- Instant search, and sorting by name, date, size or recently opened. Each tab and folder remembers its own sort, or use one sort everywhere.
-- Reorder the tabs by dragging, swipe sideways to switch, tap again to jump to the top.
+## <img src="docs/readme/head-privacy.svg" height="36" align="center" alt=""> Private by design
 
-**Organise without moving files**
-- **Smart folders**: give a folder keywords and it fills itself with every matching file, now and in future.
-- Normal folders, adding files by hand, keeping a file out of a folder, and pinning a folder as its own tab with a symbol.
-- **Save to DocShelf**: share a document from any app straight into a folder.
-- Folders are shortcuts. Your files never move.
+<details>
+<summary><b>DocShelf has no internet permission.</b> Tap to see what that means.</summary>
+<br>
 
-**Work fast**
-- **Quick look**: hold a PDF's icon to scroll its pages, pinch to zoom and jump with the scrubber, without leaving the app.
-- Two-finger select, shake to act on selected files (and shake to undo), batch rename and Copy to….
-- Rename, share, star, file info and delete with a 30-day trash and Undo, plus a Document cleaner that finds duplicates.
-- Home-screen shortcuts for any file or folder, app-icon shortcuts and a home-screen widget.
+DocShelf **cannot** go online. There are no accounts, ads, analytics or trackers, and no servers to
+send anything to. Android itself blocks it. Your files, folders and settings stay on your phone,
+and backups are files *you* save or share.
 
-**Share and back up**
-- Back up your settings and folders to a small file, restore them, or send chosen folders to a friend.
-- Shared folders find the same files on the other phone by **fingerprint**, even when they're named differently, including files downloaded later.
-
-**Feels great**
-- Material 3 Expressive shapes and motion, your wallpaper's colours, Light, Dark, System and pure **Black** themes, and a choice of app icon styles.
-- Crisp, precise haptics throughout.
-- Plus a little secret. Can you find it?
-
-## Privacy
-
-DocShelf **has no internet permission**: it can't send anything anywhere. Your files, folders and
-settings stay on your phone. Backups are files you save or share yourself.
-
-| Permission | Why |
+| Permission | Why DocShelf needs it |
 |---|---|
-| All files access (Android 11+) / storage (Android 8–10) | To list your documents, and to rename, move to trash or copy them when you ask |
-| Vibrate | Haptic feedback |
+| **All files access** (Android 11+) / **Storage** (Android 8–10) | To list your documents, and to rename, trash or copy them when you ask |
+| **Vibrate** | Crisp haptic feedback |
 
-## Requirements
+That's the complete list. DocShelf doesn't even ask for permission to install apps.
+</details>
 
-Android 8.0 (API 26) or newer. Tested on Android 14–15 (Xiaomi HyperOS, realme UI, Nothing OS).
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
-## Build it yourself
+## <img src="docs/readme/head-why.svg" height="36" align="center" alt=""> Why DocShelf?
 
-Requirements: JDK 17 and the Android SDK (platform 36, build-tools 36.0.0).
+Documents end up everywhere: Downloads, WhatsApp, Telegram, Bluetooth, your browser. File managers
+show you folders. **DocShelf shows you your documents.** It reads Android's own index of your
+files, sorts them into clean tabs by type, and lets you organise them however you think, while every
+file stays exactly where it is, so other apps never lose track of them.
+
+It's built for people with a phone full of notes, question banks, assignments, receipts and
+manuals, who just want to *find the thing* and open it.
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
+## <img src="docs/readme/head-shelf.svg" height="36" align="center" alt=""> What's on the shelf
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/readme/card-shelf.svg" width="56" alt=""><br>
+<b>Every document, one shelf</b><br>
+PDF, Word, PowerPoint, Excel, Text, Fonts and APKs in their own tabs, plus All Docs and Starred,
+with live counts. Page and slide counts and PDF thumbnails right on the cards.<br>
+<sub><code>tabs</code> <code>search</code> <code>sort</code></sub>
+</td>
+<td width="50%" valign="top">
+<img src="docs/readme/card-smart.svg" width="56" alt=""><br>
+<b>Smart folders</b><br>
+Give a folder keywords like <i>PYQ</i> or <i>Assignment</i> and it fills itself with every match,
+now and in future. Files are linked, never moved. Keep any file out with one tick.<br>
+<sub><code>keywords</code> <code>suggestions</code> <code>no copying</code></sub>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/readme/card-pin.svg" width="56" alt=""><br>
+<b>Pinned tabs</b><br>
+Pin a folder next to your document types, with one of 36 subject symbols: maths, physics,
+code, law and more. Drag tabs into any order you like.<br>
+<sub><code>36 symbols</code> <code>drag to reorder</code></sub>
+</td>
+<td valign="top">
+<img src="docs/readme/card-look.svg" width="56" alt=""><br>
+<b>Quick look</b><br>
+Hold a PDF's icon to flip through its pages without leaving DocShelf. Pinch or double-tap to
+zoom, drag the scrubber to jump.<br>
+<sub><code>preview</code> <code>pinch zoom</code> <code>scrubber</code></sub>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/readme/card-select.svg" width="56" alt=""><br>
+<b>Select many, rename fast</b><br>
+Drag two fingers down the list to select a run of files. Star, share, move into folders or
+<b>batch rename</b> them one after another, with live "name taken" checks.<br>
+<sub><code>two-finger select</code> <code>batch rename</code></sub>
+</td>
+<td valign="top">
+<img src="docs/readme/card-cleaner.svg" width="56" alt=""><br>
+<b>Document cleaner</b><br>
+Finds identical copies even when they're named differently ("notes (1).pdf"), grouped by type.
+You choose what goes; nothing is ticked for you.<br>
+<sub><code>duplicates</code> <code>content match</code></sub>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/readme/card-backup.svg" width="56" alt=""><br>
+<b>Backup & folder sharing</b><br>
+Save settings and folders to one small file. Send a folder to a friend: DocShelf finds the same
+files on their phone by <b>fingerprint</b>, even renamed, even downloaded later.<br>
+<sub><code>export</code> <code>import preview</code> <code>undo import</code></sub>
+</td>
+<td valign="top">
+<img src="docs/readme/card-trash.svg" width="56" alt=""><br>
+<b>Safe deletes</b><br>
+Deleted files go to Android's 30-day trash with an instant Undo (or shake to undo). Restore or
+delete forever from <i>Recently deleted</i>.<br>
+<sub><code>30-day trash</code> <code>undo</code></sub>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/readme/card-share.svg" width="56" alt=""><br>
+<b>Save to DocShelf</b><br>
+Share a document from WhatsApp, Gmail or any app straight into a DocShelf folder. Copy files
+to another folder in one go.<br>
+<sub><code>share target</code> <code>copy to…</code></sub>
+</td>
+<td valign="top">
+<img src="docs/readme/card-home.svg" width="56" alt=""><br>
+<b>Right from your home screen</b><br>
+A home-screen widget, app-icon shortcuts, and a home-screen icon for any file or folder you open
+often.<br>
+<sub><code>widget</code> <code>shortcuts</code></sub>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/readme/card-theme.svg" width="56" alt=""><br>
+<b>Looks like your phone</b><br>
+Material 3 Expressive shapes and motion in your wallpaper's colours. Light, Dark, System or pure
+<b>Black</b> themes, and five app-icon styles.<br>
+<sub><code>Material You</code> <code>AMOLED black</code> <code>icon styles</code></sub>
+</td>
+<td valign="top">
+<img src="docs/readme/card-haptics.svg" width="56" alt=""><br>
+<b>Feels precise</b><br>
+Crisp, tuned haptics on every tap, swipe and drag, using the best your phone's motor offers.
+Shake to act on selected files.<br>
+<sub><code>haptics</code> <code>shake actions</code></sub>
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>…and a lot more</b></summary>
+<br>
+
+- **Search** that filters as you type, inside tabs and inside folders. It can open with the keyboard ready.
+- **Sort** by name, date, size or recently opened. Each tab and folder remembers its own, or use one sort everywhere.
+- **Swipe a file's edge** to rename, delete, share, star, add to a folder or see file info (you choose the action for each side), and swipe anywhere else to change tab.
+- **Folder suggestions:** DocShelf spots words that repeat across your file names and offers to make folders from them.
+- **Rename** a file and see which smart folders it will join, with the option to keep it out of any.
+- **Open with…**, **Share**, **File info**, and a random-font button on the Fonts tab.
+- **APKs tab** shows each app's icon, name and version.
+- **What's new** after every update, plus a Features page in Settings.
+- Hidden somewhere in Settings is a little secret. Can you find it?
+</details>
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
+## <img src="docs/readme/head-look.svg" height="36" align="center" alt=""> A look inside
+
+<table>
+<tr>
+<td width="33%" align="center"><img src="docs/screenshots/app/01-pdf-tab.jpg" alt="PDF tab"><br><sub><b>PDF tab</b> · thumbnails, page counts, sort</sub></td>
+<td width="33%" align="center"><img src="docs/screenshots/app/02-folders.jpg" alt="Folders"><br><sub><b>Folders</b> · smart and pinned folders</sub></td>
+<td width="33%" align="center"><img src="docs/screenshots/app/03-pinned-tab.jpg" alt="Pinned tab symbols"><br><sub><b>Pinned tab</b> · pick a symbol</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/app/04-batch-rename.jpg" alt="Batch rename"><br><sub><b>Batch rename</b> · see which folders it joins</sub></td>
+<td align="center"><img src="docs/screenshots/app/05-cleaner.jpg" alt="Document cleaner"><br><sub><b>Document cleaner</b> · identical copies</sub></td>
+<td align="center"><img src="docs/screenshots/app/06-backup.jpg" alt="Backup and sharing"><br><sub><b>Backup & sharing</b> · one small file</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/screenshots/app/07-recently-deleted.jpg" alt="Recently deleted"><br><sub><b>Recently deleted</b> · 30 days to change your mind</sub></td>
+<td align="center"><img src="docs/screenshots/app/08-settings.jpg" alt="Settings"><br><sub><b>Settings</b> · four themes, your colours</sub></td>
+<td align="center"><img src="docs/screenshots/app/09-apks.jpg" alt="APKs tab"><br><sub><b>APKs</b> · app icons and versions</sub></td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
+## <img src="docs/readme/head-install.svg" height="36" align="center" alt=""> Install
+
+<table>
+<tr>
+<td width="33%" valign="top">
+<b>1 · Download</b><br>
+Get <code>DocShelf-v&lt;version&gt;.apk</code> from the <a href="https://github.com/ShanmukhPulavarthy/DocShelf/releases/latest">latest release</a>.
+</td>
+<td width="33%" valign="top">
+<b>2 · Install</b><br>
+Open it. Android asks once to allow installs from your browser or file manager.
+</td>
+<td width="33%" valign="top">
+<b>3 · Allow access</b><br>
+Give DocShelf <i>All files access</i> so it can see your documents. That's it.
+</td>
+</tr>
+</table>
+
+> [!TIP]
+> Want automatic updates? Add this repository to **[Obtainium](https://github.com/ImranR98/Obtainium)**.
+> It installs each new GitHub release for you. Updates always install over the old version and
+> keep your folders, stars and settings.
+
+**Requirements:** Android 8.0 (API 26) or newer. Tested on Android 14–15 with Xiaomi HyperOS,
+realme UI and Nothing OS.
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
+## <img src="docs/readme/head-build.svg" height="36" align="center" alt=""> Build it yourself
+
+<details>
+<summary>Toolchain and steps</summary>
+<br>
+
+| | |
+|---|---|
+| Language | Kotlin 2.4, Jetpack Compose, Material 3 (Expressive) |
+| Build | Gradle 9.6 (wrapper), Android Gradle Plugin 9.4, JDK 17 |
+| SDK | compileSdk 36 · targetSdk 35 · minSdk 26 |
+| Libraries | AndroidX only (Compose, Navigation, Lifecycle, DataStore, SplashScreen, graphics-shapes) |
 
 ```bash
 git clone https://github.com/ShanmukhPulavarthy/DocShelf.git
 cd DocShelf
-./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleDebug          # debug APK in app/build/outputs/apk/debug/
 ```
 
-Release builds are signed with a private key that isn't part of this repository. To sign your
-own, create a `keystore.properties` next to `settings.gradle.kts` with `storeFile`,
-`storePassword`, `keyAlias` and `keyPassword`, then run `./gradlew assembleRelease`.
+For a signed release build, create `keystore.properties` next to `settings.gradle.kts`:
 
-**Built with** Kotlin, Jetpack Compose, Material 3 (Expressive), Navigation Compose, DataStore,
-AndroidX Graphics Shapes and Android's built-in PdfRenderer. There are no analytics, ads or
-network libraries.
+```properties
+storeFile=/path/to/your.jks
+storePassword=…
+keyAlias=…
+keyPassword=…
+```
 
-## What's new
+then run `./gradlew assembleRelease`. The official signing key isn't in this repository, so an APK
+you build yourself can't update the official one (or the reverse).
+</details>
 
-See [CHANGELOG.md](CHANGELOG.md) for every release. The latest notes are in
-[docs/releases](docs/releases).
+<details>
+<summary>How the code is organised</summary>
+<br>
 
-## Feedback
+| Folder | What's inside |
+|---|---|
+| `data/` | MediaStore scanning, file actions (rename, trash, restore), folders store, backups, duplicate finder |
+| `domain/` | Document types, sorting, folder rules (smart keywords), settings model, changelog |
+| `haptics/` | Picks the crispest effect each phone supports |
+| `ui/` | Compose screens: home, folders, settings, backup, cleaner, trash, PDF preview |
+| `widget/` | The home-screen widget |
+</details>
 
-Found a bug or have an idea? In the app: **Settings → Contact → Report a bug / Suggest a feature**,
-or open an [issue](https://github.com/ShanmukhPulavarthy/DocShelf/issues).
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
----
+## <img src="docs/readme/head-changelog.svg" height="36" align="center" alt=""> Changelog & roadmap
 
-Idea by **Shanmukh #2**.
+- **[CHANGELOG.md](CHANGELOG.md)**: every release since 1.0 (the same notes as *What's new* in the app).
+- **[Roadmap.md](Roadmap.md)**: what's coming next.
 
-## License
+## <img src="docs/readme/head-feedback.svg" height="36" align="center" alt=""> Feedback
 
-DocShelf is released under the [MIT License](LICENSE).
+Found a bug or have an idea? [Open an issue](https://github.com/ShanmukhPulavarthy/DocShelf/issues).
+Please include your phone model and Android version (DocShelf's version is under Settings → About).
+
+## <img src="docs/readme/head-licence.svg" height="36" align="center" alt=""> Licence
+
+DocShelf is open source under the [MIT License](LICENSE).
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
+<p align="center"><sub>Idea and design by <b>Shanmukh #2</b> · Made with Kotlin and a lot of tidy shelves</sub></p>
