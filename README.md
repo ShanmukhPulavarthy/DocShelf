@@ -31,7 +31,7 @@
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
-## <img src="docs/readme/head-privacy.svg" height="36" align="center" alt=""> Private by design
+## <img src="docs/readme/head-privacy.svg" height="36" align="absmiddle" alt=""> Private by design
 
 <details>
 <summary><b>DocShelf has no internet permission.</b> Tap to see what that means.</summary>
@@ -51,7 +51,7 @@ That's the complete list. DocShelf doesn't even ask for permission to install ap
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
-## <img src="docs/readme/head-why.svg" height="36" align="center" alt=""> Why DocShelf?
+## <img src="docs/readme/head-why.svg" height="36" align="absmiddle" alt=""> Why DocShelf?
 
 Documents end up everywhere: Downloads, WhatsApp, Telegram, Bluetooth, your browser. File managers
 show you folders. **DocShelf shows you your documents.** It reads Android's own index of your
@@ -63,18 +63,20 @@ manuals, who just want to *find the thing* and open it.
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
-## <img src="docs/readme/head-shelf.svg" height="36" align="center" alt=""> What's on the shelf
+## <img src="docs/readme/head-shelf.svg" height="36" align="absmiddle" alt=""> What's on the shelf
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/readme/card-shelf.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Every document, one shelf</b><br>
+<h3><img src="docs/readme/card-shelf.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Every document, one shelf</h3>
+
 PDF, Word, PowerPoint, Excel, Text, Fonts and APKs in their own tabs, plus All Docs and Starred,
 with live counts. Page and slide counts and PDF thumbnails right on the cards.<br>
 <sub><code>tabs</code> <code>search</code> <code>sort</code></sub>
 </td>
 <td width="50%" valign="top">
-<img src="docs/readme/card-smart.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Smart folders</b><br>
+<h3><img src="docs/readme/card-smart.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Smart folders</h3>
+
 Give a folder keywords like <i>PYQ</i> or <i>Assignment</i> and it fills itself with every match,
 now and in future. Files are linked, never moved. Keep any file out with one tick.<br>
 <sub><code>keywords</code> <code>suggestions</code> <code>no copying</code></sub>
@@ -82,13 +84,15 @@ now and in future. Files are linked, never moved. Keep any file out with one tic
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/readme/card-pin.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Pinned tabs</b><br>
+<h3><img src="docs/readme/card-pin.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Pinned tabs</h3>
+
 Pin a folder next to your document types, with one of 36 symbols: subjects like maths, physics
 or code, or everyday shelves like Work, Bills, Health and Travel. Drag tabs into any order.<br>
 <sub><code>36 symbols</code> <code>study or everyday</code> <code>drag to reorder</code></sub>
 </td>
 <td valign="top">
-<img src="docs/readme/card-look.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Quick look</b><br>
+<h3><img src="docs/readme/card-look.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Quick look</h3>
+
 Hold a PDF's icon to flip through its pages without leaving DocShelf. Pinch or double-tap to
 zoom, drag the scrubber to jump.<br>
 <sub><code>preview</code> <code>pinch zoom</code> <code>scrubber</code></sub>
@@ -96,13 +100,15 @@ zoom, drag the scrubber to jump.<br>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/readme/card-select.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Select many, rename fast</b><br>
+<h3><img src="docs/readme/card-select.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Select many, rename fast</h3>
+
 Drag two fingers down the list to select a run of files. Star, share, move into folders or
 <b>batch rename</b> them, with live "name taken" checks. Or just <b>shake your phone</b> to act on them.<br>
 <sub><code>two-finger select</code> <code>batch rename</code> <code>shake to act</code></sub>
 </td>
 <td valign="top">
-<img src="docs/readme/card-cleaner.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Document cleaner</b><br>
+<h3><img src="docs/readme/card-cleaner.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Document cleaner</h3>
+
 Finds identical copies even when they're named differently ("notes (1).pdf"), grouped by type.
 You choose what goes; nothing is ticked for you.<br>
 <sub><code>duplicates</code> <code>content match</code></sub>
@@ -110,13 +116,15 @@ You choose what goes; nothing is ticked for you.<br>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/readme/card-backup.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Backup & folder sharing</b><br>
+<h3><img src="docs/readme/card-backup.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Backup & folder sharing</h3>
+
 Save settings and folders to one small file. Send a folder to a friend: DocShelf finds the same
 files on their phone by <b>fingerprint</b>, even renamed, even downloaded later.<br>
 <sub><code>export</code> <code>import preview</code> <code>undo import</code></sub>
 </td>
 <td valign="top">
-<img src="docs/readme/card-trash.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Safe deletes</b><br>
+<h3><img src="docs/readme/card-trash.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Safe deletes</h3>
+
 Deleted files go to Android's 30-day trash with an instant Undo (or shake to undo). Restore or
 delete forever from <i>Recently deleted</i>.<br>
 <sub><code>30-day trash</code> <code>undo</code></sub>
@@ -124,13 +132,15 @@ delete forever from <i>Recently deleted</i>.<br>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/readme/card-share.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Save to DocShelf</b><br>
+<h3><img src="docs/readme/card-share.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Save to DocShelf</h3>
+
 Share a document from WhatsApp, Gmail or any app straight into a DocShelf folder. Copy files
 to another folder in one go.<br>
 <sub><code>share target</code> <code>copy to…</code></sub>
 </td>
 <td valign="top">
-<img src="docs/readme/card-home.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Right from your home screen</b><br>
+<h3><img src="docs/readme/card-home.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Right from your home screen</h3>
+
 A home-screen widget, app-icon shortcuts, and a home-screen icon for any file or folder you open
 often.<br>
 <sub><code>widget</code> <code>shortcuts</code></sub>
@@ -138,13 +148,15 @@ often.<br>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/readme/card-theme.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Looks like your phone</b><br>
+<h3><img src="docs/readme/card-theme.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Looks like your phone</h3>
+
 Material 3 Expressive shapes and motion in your wallpaper's colours. Light, Dark, System or pure
 <b>Black</b> themes, and five app-icon styles.<br>
 <sub><code>Material You</code> <code>AMOLED black</code> <code>icon styles</code></sub>
 </td>
 <td valign="top">
-<img src="docs/readme/card-haptics.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Feels precise</b><br>
+<h3><img src="docs/readme/card-haptics.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;Feels precise</h3>
+
 Crisp, tuned haptics on every tap, swipe and drag, using the best your phone's motor offers.<br>
 <sub><code>haptics</code> <code>tuned per phone</code></sub>
 </td>
@@ -170,7 +182,7 @@ Crisp, tuned haptics on every tap, swipe and drag, using the best your phone's m
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
-## <img src="docs/readme/head-look.svg" height="36" align="center" alt=""> A look inside
+## <img src="docs/readme/head-look.svg" height="36" align="absmiddle" alt=""> A look inside
 
 <table>
 <tr>
@@ -192,7 +204,7 @@ Crisp, tuned haptics on every tap, swipe and drag, using the best your phone's m
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
-## <img src="docs/readme/head-install.svg" height="36" align="center" alt=""> Install
+## <img src="docs/readme/head-install.svg" height="36" align="absmiddle" alt=""> Install
 
 <table>
 <tr>
@@ -221,7 +233,7 @@ realme UI and Nothing OS.
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
-## <img src="docs/readme/head-build.svg" height="36" align="center" alt=""> Build it yourself
+## <img src="docs/readme/head-build.svg" height="36" align="absmiddle" alt=""> Build it yourself
 
 <details>
 <summary>Toolchain and steps</summary>
@@ -268,17 +280,17 @@ you build yourself can't update the official one (or the reverse).
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
-## <img src="docs/readme/head-changelog.svg" height="36" align="center" alt=""> Changelog & roadmap
+## <img src="docs/readme/head-changelog.svg" height="36" align="absmiddle" alt=""> Changelog & roadmap
 
 - **[CHANGELOG.md](CHANGELOG.md)**: every release since 1.0 (the same notes as *What's new* in the app).
 - **[Roadmap.md](Roadmap.md)**: what's coming next.
 
-## <img src="docs/readme/head-feedback.svg" height="36" align="center" alt=""> Feedback
+## <img src="docs/readme/head-feedback.svg" height="36" align="absmiddle" alt=""> Feedback
 
 Found a bug or have an idea? [Open an issue](https://github.com/ShanmukhPulavarthy/DocShelf/issues).
 Please include your phone model and Android version (DocShelf's version is under Settings → About).
 
-## <img src="docs/readme/head-licence.svg" height="36" align="center" alt=""> Licence
+## <img src="docs/readme/head-licence.svg" height="36" align="absmiddle" alt=""> Licence
 
 DocShelf is open source under the [MIT License](LICENSE).
 
