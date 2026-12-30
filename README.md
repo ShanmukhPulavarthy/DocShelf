@@ -298,7 +298,7 @@ DocShelf is open source under the [MIT License](LICENSE).
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/signature-dark.png">
-    <img src="docs/readme/signature-light.png" height="48" alt="Idea and design by Shanmukh #2">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/sign-dark.png">
+    <img src="docs/readme/sign-light.png" height="48" alt="Idea and design by Shanmukh #2">
   </picture>
 </p>
