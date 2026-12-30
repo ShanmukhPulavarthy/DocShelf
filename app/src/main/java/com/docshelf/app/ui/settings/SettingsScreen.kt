@@ -902,7 +902,6 @@ private fun IconStyleOption(icon: AppIcon, selected: Boolean, onClick: () -> Uni
     }
 }
 
-/** Readable name of a document type, as used on the tabs. */
 private fun DocType.title(): String = DocTab.entries.first { it.type == this }.title
 
 @Composable
@@ -1212,7 +1211,6 @@ private fun <T> ChoiceRow(
     }
 }
 
-/** Where "Report a bug" and "Suggest a feature" go. */
 private const val FEEDBACK_EMAIL = "echowave.pulse@gmail.com"
 
 /** A light tick for dialog buttons (Done, Cancel…), so every choice in Settings is felt. */

@@ -68,8 +68,8 @@ import kotlinx.coroutines.launch
 private enum class What(val label: String) { All("Everything"), Settings("Settings"), Folders("Folders") }
 
 /**
- * Settings → Backup & sharing. Export settings and/or chosen folders to a .docshelf file (save it
- * or send it to a friend), import one, and undo an import.
+ * Settings → Backup & sharing. Export settings and/or chosen folders (saved as
+ * DocShelf-<kind>-<date>.json, see Backup.fileName), import a backup (legacy .docshelf too), undo an import.
  * [preselectFolder]: opened from a folder's "Export folder…" — just that folder is ticked.
  */
 @Composable
@@ -91,7 +91,6 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null, importUri:
     var canUndo by remember { mutableStateOf(backup.canUndoSettings) }
     var found by remember { mutableStateOf<List<Backup.Found>>(emptyList()) }
     var showAllFound by remember { mutableStateOf(false) }
-    // Look again after each export or import, so the list stays current.
     androidx.compose.runtime.LaunchedEffect(busy, preview) { if (busy == null && preview == null) found = backup.findBackups() }
 
     val options = Backup.ExportOptions(
@@ -242,7 +241,6 @@ fun BackupScreen(onBack: () -> Unit, preselectFolder: String? = null, importUri:
                 }
             }
             item {
-                // Material 3 expressive pair: the button you press grows, the other one shrinks.
                 androidx.compose.material3.ButtonGroup(
                     overflowIndicator = { menuState -> androidx.compose.material3.ButtonGroupDefaults.OverflowIndicator(menuState) },
                     modifier = Modifier.fillMaxWidth(),

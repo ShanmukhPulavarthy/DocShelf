@@ -73,8 +73,7 @@ class DocShelfApp : Application() {
         fileActions = FileActions(this)
         pageCounter = PageCounter(this)
         shelf = ShelfStore(this, appScope)
-        // App-icon shortcuts follow the pinned folders.
-        // Shortcuts and widgets wait until the first screen is up, so start-up stays instant.
+        // App-icon shortcuts follow the pinned folders; they and the widgets wait until the first screen is up, so start-up stays instant.
         shelf.data
             .onStart { kotlinx.coroutines.delay(STARTUP_GRACE_MS) }
             .map { d -> d.folders.filter { it.pinIcon != null } }

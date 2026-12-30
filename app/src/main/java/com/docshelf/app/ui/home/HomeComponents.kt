@@ -396,7 +396,6 @@ fun DocTabRow(
             }
         }
     }
-    // Selected-tab indicator, sliding between tabs.
     Box(
         Modifier
             .align(Alignment.BottomStart)
@@ -433,7 +432,7 @@ fun SortButtonGroup(
     modifier: Modifier = Modifier,
 ) {
     val fields = SortField.entries
-    // Appearance → Floating sort buttons: the 3.5 pill (raised, with its own padding).
+    // Floating sort buttons: raised pill with its own padding.
     val floating = LocalFloatingSort.current
     val outer = if (floating) Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp) else modifier
     androidx.compose.material3.Surface(
@@ -521,7 +520,6 @@ private fun sortDescription(field: SortField, ascending: Boolean, active: Boolea
     return if (active) "$name, ${sortLabel(field, ascending)}, tap to reverse" else name
 }
 
-/** A folder pinned to the tab bar. */
 data class PinTab(val id: String, val title: String, @androidx.annotation.DrawableRes val icon: Int, val count: Int)
 
 /** Appearance → Floating sort buttons (provided by MainActivity). */

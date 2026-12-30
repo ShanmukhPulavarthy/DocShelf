@@ -137,7 +137,6 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     var searchFocused by remember { mutableStateOf(false) }
 
-    // Press-and-hold menus, sheets and dialogs.
     var menuFor by remember { mutableStateOf<String?>(null) }
     // Files to rename, one after another (one file = normal rename, several = batch rename).
     var renameQueue by remember { mutableStateOf<List<Document>>(emptyList()) }
@@ -304,7 +303,7 @@ fun HomeScreen(
             SwipeAction.Star -> viewModel.toggleStar(document)
             SwipeAction.AddToFolder -> addToFolderFor = listOf(document)
             SwipeAction.Info -> infoFor = document
-            SwipeAction.Install -> onOpen(document) // ACTION_VIEW on an APK opens the installer
+            SwipeAction.Install -> onOpen(document) // for APKs this opens their folder in Files
         }
     }
 
@@ -336,7 +335,6 @@ fun HomeScreen(
         },
     )
 
-    // "Copy to…": Android's folder picker, then copy the selected files there.
     var copying by remember { mutableStateOf<List<Document>>(emptyList()) }
     val copyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         val docs = copying
@@ -449,7 +447,6 @@ fun HomeScreen(
         }
     }
 
-    // Re-scan every time the screen resumes, and as soon as access is granted.
     // Re-scan when the app comes to the front (or access was just granted) — but not when coming
     // back from a Settings page: that re-scan made the way back feel slow.
     val app = context.applicationContext as com.docshelf.app.DocShelfApp
@@ -607,7 +604,6 @@ fun HomeScreen(
             ) { com.docshelf.app.ui.components.TimedSnackbar(it) }
         }
 
-        // One folder, full screen, sliding in over the tabs.
         val openFolder = state.openFolder
         BackHandler(enabled = openFolder != null) { viewModel.closeFolder() }
         // Back while searching ends the search instead of leaving the app.
@@ -641,7 +637,6 @@ fun HomeScreen(
                         onAddToHome = { addFolderToHome(entry.folder) },
                         onExport = { onExportFolder(entry.folder.id) },
                         onAddFiles = { viewModel.onFabClick(); addFilesTo = entry },
-                        // This folder's own remembered sort.
                         sort = state.sorts["folder:${entry.folder.id}"] ?: com.docshelf.app.domain.SortOption.Default,
                         onSort = { viewModel.selectFolderSort(entry.folder.id, it) },
                                                 onTabTap = viewModel::onSwipeThreshold,
@@ -652,7 +647,7 @@ fun HomeScreen(
                 }
             }
         }
-        // Selection bar floats over the bottom of the list, on home and inside folders alike (not a Scaffold bar, so nothing moves).
+        // Floating, not a Scaffold bar, so the list never moves.
         AnimatedVisibility(
             visible = access.isGranted && state.isSelecting,
             enter = slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + fadeIn(),
@@ -929,8 +924,6 @@ private fun TabContent(
     } else {
         Modifier
     }
-    // One scroll state per tab, kept while the home screen lives: coming back to a tab
-    // returns to where you left it instead of the top.
     val gridState = rememberLazyGridState()
     val pullState = rememberPullToRefreshState()
     val motion = MaterialTheme.motionScheme
@@ -976,7 +969,6 @@ private fun TabContent(
           val current = target == (state.selectedPin ?: state.selectedTab)
           Box(if (current) Modifier.fillMaxSize() else Modifier.fillMaxSize().blockTouches()) {
             if (target is String) {
-                // A pinned folder: its files, listed like a type tab.
                 val entry = state.pins.firstOrNull { it.folder.id == target }
                 DocumentList(state, null, entry?.documents.orEmpty(), target == state.selectedPin, controller, bottomPadding, listStates.getOrPut(target) { LazyListState() })
             } else {

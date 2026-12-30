@@ -30,17 +30,14 @@ enum class HapticsSource {
 }
 
 /**
- * Crisp, linear-motor style haptics only.
- *
- * Apps cannot pick a physical motor, so each cue uses the best crisp mechanism the vibrator
- * HAL reports, in this order:
- *  1. its composition primitive (API 30+), if the HAL supports that primitive;
- *  2. a close primitive substitute (LOW_TICK → soft TICK);
- *  3. the predefined TICK/CLICK effect (API 30+), but ONLY when the HAL reports it as
- *     explicitly supported (VIBRATION_EFFECT_SUPPORT_YES), i.e. a waveform tuned by the
- *     manufacturer for its motor — never the framework's generic fallback.
- * If none applies, the cue plays NOTHING. There is deliberately no use of one-shot /
- * waveform / amplitude effects, legacy vibrate(), or Compose's LocalHapticFeedback.
+ * Crisp haptics. Each cue picks the best mechanism the vibrator HAL reports:
+ *  1. its composition primitive (API 30+), if supported;
+ *  2. a primitive substitute (LOW_TICK → soft TICK);
+ *  3. predefined TICK/CLICK, only when the HAL says VIBRATION_EFFECT_SUPPORT_YES
+ *     (manufacturer-tuned, not the framework's generic fallback);
+ *  4. otherwise a very short, low-amplitude VibrationEffect.createOneShot tick/click
+ *     (Kind.Fallback, shown as HapticsSource.Vibration) for phones like realme/HyperOS.
+ * No waveforms, long buzzes, or Compose's LocalHapticFeedback.
  */
 class HapticsManager(context: Context) {
 

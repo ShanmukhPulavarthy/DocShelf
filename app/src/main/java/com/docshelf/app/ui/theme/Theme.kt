@@ -94,8 +94,8 @@ fun DocShelfTheme(
     ) {
         CompositionLocalProvider(
             LocalDarkTheme provides darkTheme,
-            // Silence Compose's built-in haptics (e.g. text-selection long press): DocShelf
-            // only ever plays crisp primitives through HapticsManager.
+            // Silence Compose's built-in haptics (e.g. text-selection long press); all
+            // haptics go through HapticsManager.
             LocalHapticFeedback provides NoHapticFeedback,
             content = content,
         )

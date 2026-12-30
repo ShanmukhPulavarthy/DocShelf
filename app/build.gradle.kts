@@ -20,7 +20,7 @@ android {
         applicationId = "com.docshelf.app"
         minSdk = 26
         targetSdk = 35
-        // Bump BOTH for every new APK (see CLAUDE.md). Never change applicationId.
+        // Bump BOTH for every new APK Never change applicationId.
         versionCode = 14
         versionName = "4.0"
     }

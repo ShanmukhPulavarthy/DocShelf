@@ -72,7 +72,6 @@ fun FeaturesScreen(onBack: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            // The secret card changes once the easter egg has been found.
             val list = if (eggFound) Features.map { if (it.icon == R.drawable.ic_egg) UnlockedEgg else it } else Features
             itemsIndexed(list) { i, f -> ChangeCard(f, i, list.size) }
         }

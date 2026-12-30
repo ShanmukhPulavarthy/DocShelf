@@ -9,7 +9,7 @@ data class Change(val title: String, val text: String, @param:DrawableRes val ic
 /** One release in Settings → What's new. */
 data class Release(val version: String, val date: String, val changes: List<Change>)
 
-/** Newest first; the first entry is the current version. Add one for every new APK (CLAUDE.md). */
+/** Newest first; the first entry is the current version. Add one for every new APK. */
 val Changelog: List<Release> = listOf(
     Release(
         "4.0", "December 2026",

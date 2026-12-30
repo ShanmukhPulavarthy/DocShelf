@@ -19,7 +19,9 @@ import org.json.JSONObject
 /**
  * Backup and sharing (Settings → Backup & sharing, and "Export folder…" on a folder).
  *
- * File format (.docshelf, JSON):
+ * File format: JSON, exported as DocShelf-<kind>-<date>.json (see fileName; .json because
+ * WhatsApp / file managers turn an unknown .docshelf into .bin). findBackups() still finds
+ * legacy DocShelf-*.docshelf files for import.
  * {
  *   "format": "docshelf-backup", "version": 1, "app": "3.5", "created": <millis>,
  *   "settings": { "<pref name>": { "t": "b|i|l|f|d|s|ss", "v": … }, … },     (optional)

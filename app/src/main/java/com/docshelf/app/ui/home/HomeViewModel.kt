@@ -57,47 +57,42 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class HomeUiState(
-    /** True until the first scan finishes. */
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val selectedTab: DocTab = DocTab.Pdf,
-    /** The (debounced) query the lists are filtered by. */
+    /** Debounced query the lists are filtered by. */
     val activeQuery: String = "",
     val sort: SortOption = SortOption.Default,
-    /** Matching documents per tab, already filtered by the search and sorted. */
+    /** Per tab, already searched and sorted. */
     val documentsByTab: Map<DocTab, List<Document>> = emptyMap(),
-    /** Tabs in the user's order. */
     val tabOrder: List<DocTab> = DocTab.entries,
-    /** Increases each time the already-selected tab is tapped (list scrolls to the top). */
+    /** Bumped when the open tab is tapped again (scroll to top). */
     val scrollToTopRequest: Int = 0,
-    /** Starred documents (search applied). */
+    /** Search applied. */
     val starred: List<Document> = emptyList(),
     val starredIds: Set<Long> = emptySet(),
-    /** Most-opened documents from DocShelf, most first (search applied). */
+    /** Most-opened from DocShelf, most first. */
     val frequent: List<Document> = emptyList(),
-    /** User folders with their documents (folder list filtered by the search). */
     val folders: List<FolderEntry> = emptyList(),
-    /** Smart folders the app proposes; nothing is created until the user approves. */
+    /** Proposed smart folders; nothing is created until approved. */
     val suggestions: List<FolderSuggestion> = emptyList(),
-    /** The folder being viewed, or null. */
     val openFolder: FolderEntry? = null,
-    /** Multi-select (Gmail style). Empty = not selecting. */
+    /** Empty = not selecting. */
     val selectedIds: Set<Long> = emptySet(),
     val swipe: SwipePrefs = SwipePrefs(),
-    /** Folders pinned to the top bar (documents filtered by the search), in folder order. */
+    /** Folders pinned to the top bar, in folder order. */
     val pins: List<FolderEntry> = emptyList(),
-    /** Every place's own sort (see [AppSettings.sorts]). */
     val sorts: Map<String, SortOption> = emptyMap(),
-    /** The pinned folder whose tab is open (instead of [selectedTab]), or null. */
+    /** Open pinned folder tab (overrides [selectedTab]). */
     val selectedPin: String? = null,
-    /** The whole top bar in order: [DocTab]s and pinned folder ids (String). */
+    /** Whole top bar: [DocTab]s and pinned folder ids (String). */
     val barOrder: List<Any> = emptyList(),
 ) {
     val selectedPinEntry: FolderEntry? get() = selectedPin?.let { id -> pins.firstOrNull { it.folder.id == id } }
 
     val isSelecting: Boolean get() = selectedIds.isNotEmpty()
 
-    /** Documents visible right now (what "Select all" selects). */
+    /** What "Select all" selects. */
     fun visibleDocuments(): List<Document> = when {
         openFolder != null -> openFolder.documents
         selectedPinEntry != null -> selectedPinEntry!!.documents
@@ -115,7 +110,6 @@ data class HomeUiState(
     }
 }
 
-/** Swipe-related settings, bundled for the lists. */
 data class SwipePrefs(
     val right: SwipeAction = SwipeAction.Rename,
     val left: SwipeAction = SwipeAction.Delete,
@@ -126,9 +120,8 @@ data class SwipePrefs(
 
 data class FolderEntry(val folder: Folder, val documents: List<Document>)
 
-/** One-off things the screen shows or launches. */
 sealed interface HomeEvent {
-    /** Snackbar; [undo] is set when the file can be restored from the trash. */
+    /** [undo] is set when the file can be restored from the trash. */
     data class Message(
         val text: String,
         val undo: List<Document>? = null,
@@ -136,7 +129,7 @@ sealed interface HomeEvent {
         val onUndo: (() -> Unit)? = null,
     ) : HomeEvent
 
-    /** Android asks the user to confirm; [doneMessage] is shown if they agree. */
+    /** System confirmation; [doneMessage] is shown if approved. */
     data class Consent(val intentSender: IntentSender, val doneMessage: String) : HomeEvent
 }
 
@@ -149,7 +142,7 @@ class HomeViewModel(
     private val fileActions: FileActions,
     private val pageCounter: PageCounter,
     private val shelf: ShelfStore,
-    /** Looks for files imported folders are still waiting for (see Backup.matchPending). */
+    /** See Backup.matchPending. */
     private val pendingMatcher: suspend (List<Document>) -> Unit = {},
 ) : ViewModel() {
 
@@ -171,7 +164,7 @@ class HomeViewModel(
 
     private val _pageInfo = MutableStateFlow<Map<Long, PageInfo>>(emptyMap())
 
-    /** Page / slide / sheet counts by document id; fills in gradually in the background. */
+    /** Page/slide/sheet counts by id; fills in gradually. */
     val pageInfo: StateFlow<Map<Long, PageInfo>> = _pageInfo.asStateFlow()
     private var countJob: Job? = null
     private val scrollToTop = MutableStateFlow(0)
@@ -197,7 +190,7 @@ class HomeViewModel(
 
     private val _query = MutableStateFlow("")
 
-    /** Raw text in the search field (updates on every keystroke). */
+    /** Raw search text; [HomeUiState.activeQuery] is the debounced one. */
     val query: StateFlow<String> = _query.asStateFlow()
 
     private val debouncedQuery = _query
@@ -208,7 +201,7 @@ class HomeViewModel(
     /**
      * The expensive part — sorting, folder contents, suggestions — recomputed only when the files,
      * the sort or the folders change. Tab switches, selection and search reuse it, so they stay
-     * instant. (In 2.5 all of this ran on every tap, which made everything feel slow.)
+     * instant. Don't move this work back into the per-tap uiState combine (2.5 did; it lagged).
      */
     private class Library(
         val loaded: Boolean,
@@ -267,8 +260,7 @@ class HomeViewModel(
             val pins = folders.filter { it.folder.pinIcon != null }.map { e ->
                 if (q.isEmpty()) e else e.copy(documents = e.documents.filter { it.name.contains(q, ignoreCase = true) })
             }
-            // Types with no files on this phone (e.g. no APKs) are left out of the bar, unless
-            // Settings → Show all document types is on, or that tab is the one open right now.
+            // Empty types are hidden unless "Show all document types" is on or the tab is open.
             val present = lib.all.mapTo(HashSet()) { it.type }
             fun shown(t: DocTab) = orders.third || t.kind != DocTab.Kind.Type || t.type in present || t == tab
             val order = orders.first.filter(::shown)
@@ -334,7 +326,7 @@ class HomeViewModel(
         refresh()
     }
 
-    /** Re-scans storage. [fromPull] shows the pull-to-refresh indicator. */
+    /** [fromPull] shows the pull-to-refresh indicator. */
     fun refresh(fromPull: Boolean = false) {
         if (fromPull) refreshing.value = true
         if (loadJob?.isActive == true) return
@@ -345,22 +337,20 @@ class HomeViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // e.g. permission revoked while scanning — show an empty list, not a crash.
+                // e.g. permission revoked mid-scan.
                 emptyList()
             }
             documents.value = result
-            // Files an imported folder is still waiting for (downloaded after the import).
             launch { runCatching { pendingMatcher(result) } }
             countPages(result)
             if (refreshing.value) {
-                // Let the expressive refresh indicator be seen instead of flickering.
+                // Keep the indicator up long enough not to flicker.
                 delay((MIN_REFRESH_MS - (System.currentTimeMillis() - started)).coerceAtLeast(0))
                 refreshing.value = false
             }
         }
     }
 
-    /** Tapping the tab that is already open scrolls its list back to the top. */
     fun selectTab(tab: DocTab) {
         haptics.tabSwitch()
         // The selection is kept: pick files in several tabs, then act on all of them together.
@@ -370,7 +360,6 @@ class HomeViewModel(
         }
     }
 
-    /** A pinned folder's tab. */
     fun selectPin(id: String) {
         haptics.tabSwitch()
         if (selectedPin.value == id) scrollToTop.value++ else selectedPin.value = id
@@ -382,7 +371,7 @@ class HomeViewModel(
         if (icon == null && selectedPin.value == folder.id) selectedPin.value = null
     }
 
-    /** Swipe across the middle of the list: next (+1) or previous (-1) tab in the user's order. */
+    /** +1 next / -1 previous tab in bar order. */
     fun swipeTab(direction: Int) {
         val order: List<Any> = uiState.value.barOrder
         val current: Any = uiState.value.selectedPin ?: selectedTab.value
@@ -392,7 +381,6 @@ class HomeViewModel(
         }
     }
 
-    /** Tab drag: started (press-and-hold), passed another tab, dropped. */
     fun onTabDragStart() = haptics.longPress()
     fun onTabDragSwap() = haptics.tabSwitch()
     fun onTabDrop(order: List<Any>) {
@@ -401,7 +389,7 @@ class HomeViewModel(
         viewModelScope.launch { settingsRepository.setBarOrder(keys, order.filterIsInstance<DocTab>()) }
     }
 
-    /** Shows cached counts at once, then reads the rest (PDFs and newest first). */
+    /** Cached counts at once, then the rest (PDFs and newest first). */
     private fun countPages(docs: List<Document>) {
         countJob?.cancel()
         countJob = viewModelScope.launch {
@@ -420,13 +408,10 @@ class HomeViewModel(
         }
     }
 
-    /** Called right before a document is handed to a viewer app. */
     fun onOpenDocument(document: Document) {
         haptics.cardOpen()
         shelf.recordOpen(document.id)
     }
-
-    // ---- Starred & folders -------------------------------------------------------------
 
     fun toggleStar(document: Document) {
         haptics.confirm()
@@ -453,7 +438,7 @@ class HomeViewModel(
         openFolderId.value = null
     }
 
-    /** Keywords given → smart folder; none → normal folder. [addDoc] goes straight in. */
+    /** Keywords given → smart folder; none → normal folder. [addDocs] go straight in. */
     fun createFolder(name: String, keywordsText: String, addDocs: List<Document> = emptyList()) {
         val keywords = parseKeywords(keywordsText)
         val finalName = name.trim().ifEmpty { keywords.firstOrNull() ?: "New folder" }
@@ -515,7 +500,6 @@ class HomeViewModel(
 
     fun smartFolders(): List<Folder> = shelf.data.value.folders.filter { it.isSmart }
 
-    /** From the rename dialog: keep a file out of (or let it back into) a smart folder. */
     fun keepOut(folder: Folder, document: Document, out: Boolean) = shelf.setExcluded(folder.id, document.id, out)
 
     fun setInFolder(folder: Folder, document: Document, inFolder: Boolean) {
@@ -533,10 +517,11 @@ class HomeViewModel(
         shelf.dismissSuggestion(suggestion.keyword)
     }
 
-    /** Live count for the create/edit form ("Matches 14 files"). */
+    /** Keyword suggestions while typing in the folder form. */
     fun similarKeywords(typed: String, already: List<String>) =
         com.docshelf.app.domain.similarKeywords(documents.value.orEmpty(), typed, already)
 
+    /** Live count for the folder form ("Matches 14 files"). */
     fun countMatches(keywordsText: String): Int {
         val keywords = parseKeywords(keywordsText)
         if (keywords.isEmpty()) return 0
@@ -553,11 +538,9 @@ class HomeViewModel(
         shelf.reorderFolders(ids)
     }
 
-    /** Every folder with its documents, ignoring the search (for "Add to folder"). */
-    /** Every file DocShelf found (newest first), for the "add files to this folder" picker. */
+    /** Every file DocShelf found (newest first), for the "+" picker inside a folder. */
     fun allDocuments(): List<Document> = documents.value.orEmpty().sortedByDescending { it.modifiedMillis }
 
-    /** Adds files to a folder by hand (the "+" inside a folder). */
     fun addToFolder(folder: Folder, docs: List<Document>) {
         if (docs.isEmpty()) return
         haptics.confirm()
@@ -570,16 +553,13 @@ class HomeViewModel(
         return shelf.data.value.folders.map { f -> FolderEntry(f, all.filter(f::contains)) }
     }
 
-    /** The pull-to-refresh gesture just crossed the point where releasing will refresh. */
     fun onRefreshThresholdReached() = haptics.refreshThreshold()
 
-    /** Press-and-hold on a document card. */
     fun onLongPress() = haptics.longPress()
 
-    /** Any item in the actions sheet or a dialog button. */
     fun onMenuAction() = haptics.menuAction()
 
-    /** The listed document that already uses this name in the same folder, if any. */
+    /** Listed document already using this name in the same folder. */
     fun findNameClash(document: Document, newBaseName: String): Document? {
         val base = newBaseName.trim()
         if (base.isEmpty()) return null
@@ -603,7 +583,6 @@ class HomeViewModel(
     fun delete(document: Document) {
         viewModelScope.launch {
             val trash = fileActions.hasTrash
-            // Hide it right away; the re-scan confirms.
             documents.value = documents.value?.filterNot { it.id == document.id }
             handle(
                 result = fileActions.delete(document),
@@ -622,8 +601,6 @@ class HomeViewModel(
 
     /** Swipe-to-delete: straight to the trash with Undo (no dialog), like Gmail. */
     fun deleteNow(document: Document) = delete(document)
-
-    // ---- Multi-select ---------------------------------------------------------------------
 
     fun toggleSelected(document: Document) {
         haptics.tabSwitch()
@@ -696,7 +673,6 @@ class HomeViewModel(
 
     fun onSwipeThreshold() = haptics.tabSwitch()
 
-    /** Current shake setting (read when a shake happens). */
     val shakeAction: ShakeAction get() = settings.value.shakeAction
 
     fun onShake() = haptics.shake()
@@ -718,7 +694,6 @@ class HomeViewModel(
         _events.trySend(HomeEvent.Message(text))
     }
 
-    /** The system confirmation dialog closed. */
     fun onConsentResult(approved: Boolean, doneMessage: String) {
         if (approved) {
             haptics.confirm()
@@ -750,7 +725,6 @@ class HomeViewModel(
     /** Sort for the open tab (or pinned folder / Starred); other places keep their own. */
     fun selectSort(field: SortField) = selectSortFor(sortKey(selectedTab.value, uiState.value.selectedPin), field)
 
-    /** Sort inside one folder (remembered for that folder only). */
     fun selectFolderSort(folderId: String, field: SortField) = selectSortFor("folder:$folderId", field)
 
     private fun selectSortFor(place: String, field: SortField) {
@@ -773,10 +747,7 @@ class HomeViewModel(
     }
 }
 
-/**
- * The top bar's order from the saved keys; anything not saved yet (a new pin, a type missing from
- * an older order) goes at the end, and keys for unpinned folders are skipped.
- */
+/** Saved bar order; unsaved keys (new pins, types missing from old orders) go last, unpinned folders are dropped. */
 private fun barOrder(types: List<DocTab>, pinIds: List<String>, saved: List<String>): List<Any> {
     val out = ArrayList<Any>()
     saved.forEach { key ->

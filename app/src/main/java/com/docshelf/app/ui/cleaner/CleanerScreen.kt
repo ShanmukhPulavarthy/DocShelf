@@ -115,15 +115,14 @@ class CleanerViewModel(
     private val _state = MutableStateFlow<CleanerState>(CleanerState.Scanning(0, 0))
     val state: StateFlow<CleanerState> = _state.asStateFlow()
 
-    /** Files ticked for removal. Exact copies: everything except the newest is ticked. */
+    /** Files ticked for removal. */
     private val _marked = MutableStateFlow<Set<Long>>(emptySet())
     val marked: StateFlow<Set<Long>> = _marked.asStateFlow()
 
     private val _events = Channel<CleanerEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
-    // Starts only when this screen opens — and only the first time while the app is running;
-    // after that the remembered results show at once (the refresh button scans again).
+    // Scans once per app run; later visits show cached results (refresh scans again).
     init {
         val cached = app.duplicateCache
         if (cached != null) _state.value = CleanerState.Done(cached) else scan()
@@ -149,10 +148,7 @@ class CleanerViewModel(
 
     fun onTap() = haptics.menuAction()
 
-    /**
-     * Ticks every extra copy in [groups] (all but the newest of each identical set); if they are
-     * all ticked already, unticks them. "Similar names" groups are never ticked automatically.
-     */
+    /** Toggles all extra copies (all but the newest per set). Similar-name groups are never auto-ticked. */
     fun selectAllDuplicates(groups: List<DuplicateGroup>) {
         haptics.confirm()
         val extras = groups.filter { it.kind == DuplicateGroup.Kind.Exact }.flatMap { g -> g.documents.drop(1).map { it.id } }.toSet()
@@ -307,7 +303,6 @@ fun CleanerScreen(
                     EmptyState(icon = R.drawable.ic_check, headline = "No duplicates", supporting = "Every document on this phone is one of a kind.")
                 }
             } else {
-                // One page per type, like the home screen tabs, plus All Docs at the end.
                 val tabs = DocTab.entries.filter { t ->
                     t.kind == DocTab.Kind.Type && s.groups.any { g -> g.documents.first().type == t.type }
                 } + DocTab.All
@@ -321,8 +316,6 @@ fun CleanerScreen(
                 val extras = shown.filter { it.kind == DuplicateGroup.Kind.Exact }.flatMap { g -> g.documents.drop(1).map { it.id } }
                 val allTicked = extras.isNotEmpty() && marked.containsAll(extras)
                 Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-                    // The same tab bar as the home screen (colours, icons, count badges).
-                    // Same type bar as the home screen: reorder, tap again for the top, haptics.
                     SubsetTypeBar(
                         present = tabs.toSet(),
                         selected = tab,
@@ -348,7 +341,6 @@ fun CleanerScreen(
                     }
                     LazyColumn(
                         state = cleanerList,
-                        // Swipe sideways to the next / previous type.
                         modifier = Modifier.fillMaxWidth().weight(1f).typeSwipes { dir ->
                             orderedTabs.step(tab, dir)?.let { cleanerApp.haptics.tabSwitch(); tabName = it.name }
                         },

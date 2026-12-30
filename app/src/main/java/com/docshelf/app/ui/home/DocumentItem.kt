@@ -661,12 +661,11 @@ fun ClashCard(document: Document, c: DocumentListController, onAction: (Document
 }
 
 /**
- * Select many files in one go (Settings → Select many files):
- * - Hold and drag: press and hold a file, then slide up or down without lifting your finger.
- * - Two fingers: put two fingers on a file and slide.
- * Every file between the first one and the one under your finger is selected; if the first file
- * was already selected, the range is unselected instead. Near the top or bottom edge the list
- * keeps scrolling (even while the finger is still). One-finger scrolling and swipes are untouched.
+ * Two-finger drag select (Settings → Select many files): put two fingers on a file and slide.
+ * Everything between the first file and the one under the fingers gets selected, or unselected
+ * if the first file already was. Near the top/bottom edge the list keeps scrolling. One-finger
+ * scrolling and swipes are untouched. Hold-and-drag was turned off in 4.0 to leave room for
+ * drag & drop; its code path is still below behind `hold = false`.
  */
 @Composable
 fun Modifier.dragSelect(
@@ -678,7 +677,6 @@ fun Modifier.dragSelect(
     idOf: (Any) -> Long? = { it as? Long },
 ): Modifier {
     if (mode == DragSelect.Off) return this
-    // Shared between the gesture and the auto-scroll loop.
     val drag = remember { DragSelectState() }
     LaunchedEffect(listState) {
         while (true) {
@@ -689,7 +687,7 @@ fun Modifier.dragSelect(
             }
         }
     }
-    // 4.0: only the two-finger gesture (hold-and-drag was removed to leave room for drag & drop).
+    // Two fingers only; hold-and-drag is off to leave room for drag & drop.
     val hold = false
     val twoFingers = true
     return pointerInput(mode, listState) {

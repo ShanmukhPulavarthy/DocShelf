@@ -39,7 +39,6 @@ class ShelfStore(context: Context, private val scope: CoroutineScope) {
         d.copy(folders = d.folders.map { if (it.id == id) it.copy(name = name.trim(), keywords = keywords) else it })
     }
 
-    /** New folder order from a drag in the Folders tab. Unknown ids are ignored. */
     /** Adds imported folders (already given fresh ids). [replace] removes all current folders first. */
     fun importFolders(folders: List<Folder>, replace: Boolean) = change { d ->
         d.copy(folders = (if (replace) emptyList() else d.folders) + folders)

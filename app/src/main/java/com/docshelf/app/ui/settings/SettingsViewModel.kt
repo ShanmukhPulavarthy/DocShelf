@@ -157,7 +157,6 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setSwipeActions(right, left) }
     }
 
-    /** One tap on the name in About. */
     fun onSignatureTap() = haptics.lightTap()
 
     /** The 8th tap: swap the name font, play the "ta-da" haptic. */

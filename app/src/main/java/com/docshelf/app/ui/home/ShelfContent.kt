@@ -223,7 +223,6 @@ fun FoldersContent(
     val currentOnStart by rememberUpdatedState(onDragStart)
     val currentOnSwap by rememberUpdatedState(onDragSwap)
     val currentOnReorder by rememberUpdatedState(onReorder)
-    // Compact menu opened at the finger, like the file menu.
     var menu by remember { mutableStateOf<Pair<Folder, Offset>?>(null) }
     var gridHeight by remember { mutableIntStateOf(0) }
     val currentOnMenu: (Folder, Offset) -> Unit = { f, at -> menu = f to at }
@@ -347,7 +346,6 @@ fun FoldersContent(
                 )
             }
         }
-        // Suggestions sit below your own folders.
         if (state.suggestions.isNotEmpty()) {
             item(key = "sg-header", span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.animateItem()) { SectionHeader(R.drawable.ic_label, "Suggested folders", null) }
@@ -588,18 +586,16 @@ fun FolderDetail(
     onExport: () -> Unit,
     /** The "+" button: pick files to add to this folder. */
     onAddFiles: () -> Unit = {},
-    /** Same sort as the home screen (one setting for the whole app). */
+    /** This folder's own sort. */
     sort: com.docshelf.app.domain.SortOption,
     onSort: (com.docshelf.app.domain.SortField) -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Haptic tick for the type tabs. */
     onTabTap: () -> Unit = {},
 ) {
     val folder = entry.folder
     var menu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    // Search inside this folder only.
     var query by remember(folder.id) { mutableStateOf("") }
     // Type tabs inside the folder (only types it contains, plus All Docs), like the home screen.
     // Just a filter over the folder's files, so it costs nothing extra.
@@ -790,7 +786,6 @@ fun FolderDetail(
                 }
             }
         }
-        // "+": pick files to add to this folder.
         androidx.compose.animation.AnimatedVisibility(
             visible = !controller.isSelecting,
             enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),

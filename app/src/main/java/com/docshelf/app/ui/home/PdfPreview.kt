@@ -75,11 +75,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/**
- * Quick look at a PDF without leaving DocShelf, laid out like a standard viewer:
- * pages scroll up and down, pinch (or double-tap) to zoom, drag the scrubber on the right
- * to jump, and Open hands it to your PDF app.
- */
+/** PDF quick look: vertical pages, pinch/double-tap zoom, scrubber, Open hands off to the PDF app. */
 @Composable
 fun PdfPreviewDialog(
     document: Document,
@@ -91,18 +87,18 @@ fun PdfPreviewDialog(
     val count by produceState(0, document.id) { value = pages.pageCount(document) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    // The page in the middle of the view; a light tick as it changes.
+    // Light tick on each page change.
     val current by remember { derivedStateOf { listState.firstVisibleItemIndex } }
     LaunchedEffect(listState) {
         snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect { if (it > 0) onPageTurn() }
     }
     var scale by remember { mutableFloatStateOf(1f) }
-    // Opening: grows from 60 % with a clear bounce (it was too subtle at 85 %).
+    // Grows from 60 % (85 % was too subtle).
     val appear = remember { androidx.compose.animation.core.Animatable(0.6f) }
     LaunchedEffect(Unit) {
         appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 380f))
     }
-    // Zoom anchors where your fingers are (fractions of the view), not always the centre.
+    // Zoom anchors at the fingers, not the centre.
     var origin by remember { mutableStateOf(androidx.compose.ui.graphics.TransformOrigin.Center) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     val shownScale by animateFloatAsState(scale, MaterialTheme.motionScheme.fastSpatialSpec(), label = "zoom")
@@ -115,7 +111,6 @@ fun PdfPreviewDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
                 .fillMaxHeight(0.88f)
-                // A soft bounce as it opens.
                 .graphicsLayer {
                     scaleX = appear.value
                     scaleY = appear.value
@@ -143,7 +138,7 @@ fun PdfPreviewDialog(
                         .weight(1f)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        // Pinch to zoom (two fingers) and double-tap; one finger still scrolls.
+                        // One finger still scrolls the list.
                         .pointerInput(Unit) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false)
@@ -154,7 +149,6 @@ fun PdfPreviewDialog(
                                         val zoom = 1f + (event.calculateZoom() - 1f) * 0.55f
                                         val newScale = (scale * zoom).coerceIn(1f, 3f)
                                         if (scale == 1f) {
-                                            // A new pinch: zoom around the point between the fingers.
                                             val c = event.calculateCentroid()
                                             origin = androidx.compose.ui.graphics.TransformOrigin(
                                                 (c.x / size.width).coerceIn(0f, 1f),
@@ -190,7 +184,7 @@ fun PdfPreviewDialog(
                         },
                 ) {
                     val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
-                    // Rendered a bit sharper than the screen so zooming in stays readable.
+                    // Render above screen res so zoom stays readable.
                     val renderPx = (widthPx * 1.6f).roundToInt().coerceAtMost(1800)
                     if (count == 0) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
@@ -265,11 +259,7 @@ private fun PreviewPage(document: Document, index: Int, widthPx: Int, pages: Pdf
     }
 }
 
-/**
- * A track on the right edge. The handle follows how far you've scrolled (not page numbers, so it
- * also works when two pages are on screen at once); drag it to scroll, with a "page / pages"
- * bubble. Hidden when everything already fits on screen.
- */
+/** Handle follows scroll fraction, not page index, so it works with two pages on screen. Hidden if all fits. */
 @Composable
 private fun Scrubber(
     listState: androidx.compose.foundation.lazy.LazyListState,
@@ -285,7 +275,6 @@ private fun Scrubber(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val handle = with(density) { 48.dp.toPx() }
-    // 0..1: how far down the document the view is.
     val fraction by remember {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -346,7 +335,6 @@ private fun Scrubber(
             exit = fadeOut(),
             modifier = Modifier.offset { IntOffset(with(density) { (-56).dp.roundToPx() }, y.roundToInt() - with(density) { 2.dp.roundToPx() }) },
         ) {
-            // A circle with the page number centred (the total is in the bottom row).
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, shadowElevation = 4.dp, modifier = Modifier.size(48.dp)) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(

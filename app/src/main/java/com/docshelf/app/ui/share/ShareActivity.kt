@@ -118,7 +118,6 @@ class ShareActivity : ComponentActivity() {
                             )
                             LazyColumn(Modifier.heightIn(max = 320.dp)) {
                                 item { FolderRow(null, "No folder", R.drawable.ic_close, folderId == null) { folderId = null } }
-                                // Make a folder right here, without leaving this sheet.
                                 item {
                                     if (newName == null) {
                                         FolderRow("new", "New folder…", R.drawable.ic_create_new_folder, false) {
@@ -217,7 +216,7 @@ class ShareActivity : ComponentActivity() {
         return (fromProvider ?: uri.lastPathSegment ?: "Shared file").replace('/', '_')
     }
 
-    /** Copies each file (never overwriting), scans it into MediaStore and files it. */
+    /** Never overwrites; scans into MediaStore so other apps see it. */
     private suspend fun save(uris: List<Uri>, names: List<String>, folderId: String?): Int = withContext(Dispatchers.IO) {
         val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "DocShelf")
         dir.mkdirs()

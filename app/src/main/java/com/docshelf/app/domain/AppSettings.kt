@@ -33,7 +33,7 @@ enum class SwipeAction(val label: String) {
     Star("Star / unstar"),
     AddToFolder("Add to folder"),
     Info("File info"),
-    /** APKs only: open the system installer. */
+    /** APKs only: opens the APK's folder in Files (the system installer refuses from here). */
     Install("Install"),
 }
 
@@ -49,9 +49,9 @@ enum class ShakeAction(val label: String) {
 }
 
 /**
- * Selecting many files in one go. Starting on a file that is already selected unselects instead.
- * - Hold and drag: press and hold a file, then slide without lifting your finger.
- * - Two fingers: put two fingers on a file and slide.
+ * Selecting many files in one go; starting on a selected file unselects instead. Since 4.0 the
+ * list only uses the two-finger gesture (see Modifier.dragSelect); the hold options are kept so
+ * old saved values still load.
  */
 enum class DragSelect(val label: String) {
     Both("Hold and drag, or two fingers"),
@@ -93,9 +93,7 @@ data class AppSettings(
     val tabOrder: List<DocTab> = DocTab.entries,
     /** About → "Idea by" name font: false = Camphiont, true = Phantasmagoria (easter egg). */
     val altSignature: Boolean = false,
-    /** Swipe right (start → end). */
     val swipeRight: SwipeAction = SwipeAction.Rename,
-    /** Swipe left (end → start). */
     val swipeLeft: SwipeAction = SwipeAction.Delete,
     /** Tab shown when the app starts (independent of the tab order). */
     val defaultTab: DocTab = DocTab.Pdf,
@@ -117,7 +115,7 @@ data class AppSettings(
     val colorSource: ColorSource = ColorSource.Auto,
     /** Dice button on the Fonts tab: opens a random font. */
     val randomFont: Boolean = true,
-    /** Haptics for phones that don't confirm their crisp effects (e.g. realme). */
+    /** Leftover from 3.5's "Compatible haptics" switch (removed in 3.6); still stored. */
     val compatibleHaptics: Boolean = false,
     /** Show a short "What's new" pop-up after an update. */
     val whatsNewPopup: Boolean = true,
@@ -125,7 +123,7 @@ data class AppSettings(
     val lastSeenVersion: Int = 0,
     /** Show tabs for document types that have no files on this phone. */
     val showAllTypes: Boolean = false,
-    /** Sort buttons on a floating pill (3.5 look) instead of the classic row. */
+    /** Sort buttons on a floating pill instead of the classic row. */
     val floatingSort: Boolean = false,
     /** One sort for the whole app (key "all") instead of each tab / folder keeping its own. */
     val universalSort: Boolean = false,

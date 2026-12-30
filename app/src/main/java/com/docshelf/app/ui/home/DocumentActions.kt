@@ -65,7 +65,6 @@ import com.docshelf.app.ui.theme.docColors
 import com.docshelf.app.ui.theme.iconRes
 import kotlinx.coroutines.launch
 
-/** What the press-and-hold sheet can do. */
 enum class DocumentAction(val label: String, @DrawableRes val icon: Int) {
     Star("Star", R.drawable.ic_star_border),
     Unstar("Remove from Starred", R.drawable.ic_star),
@@ -81,30 +80,25 @@ enum class DocumentAction(val label: String, @DrawableRes val icon: Int) {
 }
 
 /**
- * Rename: edits the name only; the extension stays so the file keeps opening correctly.
- * Full width and multi-line, so long names are completely visible. If the new name is taken,
- * the dialog stays open, says so as you type, and offers to open or delete the other file.
+ * Edits the base name only; the extension stays so the file keeps opening. If the name is taken,
+ * the dialog says so as you type and offers to open or delete the other file.
  */
 @Composable
 fun RenameDialog(
     document: Document,
     validate: (String) -> String?,
-    /** The other document already using this name, if DocShelf lists it. */
     existing: (String) -> Document?,
-    /** Shows that other file as its real card, with all its actions underneath. */
     clashCard: @Composable (Document) -> Unit,
-    /** The file's own card at the top (hold a PDF's icon to preview it). */
     header: (@Composable () -> Unit)? = null,
-    /** Smart folders, to show which ones the new name would put the file in. */
+    /** To show which smart folders the new name would land in. */
     smartFolders: List<com.docshelf.app.domain.Folder> = emptyList(),
-    /** Keep the file out of (true) or let it back into (false) a folder, applied on Rename. */
+    /** true = keep out, false = let back in; applied on Rename. */
     onKeepOut: (com.docshelf.app.domain.Folder, Boolean) -> Unit = { _, _ -> },
     onTick: () -> Unit = {},
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
-    /** Batch rename: (this file's number, how many). Null for a single file. */
+    /** Batch rename (index, total); null for one file. */
     step: Pair<Int, Int>? = null,
-    /** Batch rename: go to the next file without renaming this one. */
     onSkip: (() -> Unit)? = null,
 ) {
     // Folders the user unticked (ids); starts with the ones this file is already kept out of.
@@ -146,7 +140,6 @@ fun RenameDialog(
                 }
                 OutlinedTextField(
                     value = value,
-                    // One line in the file name, but wrapped on screen so nothing is hidden.
                     onValueChange = { value = it.copy(text = it.text.replace("\n", "")) },
                     minLines = 1,
                     maxLines = 5,
@@ -309,20 +302,14 @@ private fun Context.launch(intent: Intent): OpenResult = try {
     OpenResult.Failed
 }
 
-/**
- * Opens [document] in the system's default viewer app. APKs go to the "Install with" list
- * instead: DocShelf has no install permission, so the user's file manager (or another
- * installer app) installs them, with Android's usual warnings for apps from outside the Play Store.
- */
+/** Default viewer app; APKs open their folder in Files instead ([openApkFolder]). */
 fun Context.openDocument(document: Document): OpenResult =
     if (document.type == DocType.Apk) openApkFolder(document) else launch(viewIntent(document))
 
 /**
- * APKs: Android only lets an installer run when the app that opened it may install apps. DocShelf
- * doesn't ask for that (it brought back the Play Protect warning), so the system installer closed
- * straight away when DocShelf opened it. Instead, the APK's folder opens in the system Files app:
- * tapping the APK there starts the installer from Files, which works normally.
- * Falls back to the "Install with" list if no files app can show the folder.
+ * The system installer only runs if the opening app may install apps. DocShelf skips
+ * REQUEST_INSTALL_PACKAGES (Play Protect flagged it), so the installer closed at once. Instead we
+ * open the APK's folder in Files and the install starts from there. Falls back to "Install with".
  */
 fun Context.openApkFolder(document: Document): OpenResult {
     val dir = document.path?.substringBeforeLast('/', "")
@@ -348,7 +335,6 @@ fun Context.openApkFolder(document: Document): OpenResult {
 fun Context.openDocumentWith(document: Document): OpenResult =
     launch(Intent.createChooser(viewIntent(document), if (document.type == DocType.Apk) "Install with" else "Open with"))
 
-/** Shares several files in one go (system list of every app that accepts them). */
 fun Context.shareDocuments(documents: List<Document>): OpenResult {
     if (documents.size == 1) return shareDocument(documents[0])
     val mimes = documents.map { it.mimeType }.distinct()
@@ -368,7 +354,6 @@ fun Context.shareDocuments(documents: List<Document>): OpenResult {
     return launch(Intent.createChooser(send, "Share ${documents.size} files"))
 }
 
-/** System "Share with" list: every app that accepts this file type is shown. */
 fun Context.shareDocument(document: Document): OpenResult {
     val send = Intent(Intent.ACTION_SEND)
         .setType(document.mimeType)
