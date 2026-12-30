@@ -1,3 +1,4 @@
+<img width="3264" height="1632" alt="DocShelf Banner" src="https://github.com/user-attachments/assets/06f98f0f-416d-4377-bc9d-9c9231e12d6f" />
 # DocShelf
 
 **All your documents, beautifully organised.** DocShelf finds every PDF, Word, PowerPoint, Excel,
