@@ -1,0 +1,7 @@
+* Every tab, Starred and each folder remember their own sort
+* Folders reopen on the type you last viewed, with the full type bar
+* Add files from inside a folder; keep any file out of a folder
+* Imported folders catch files you download later
+* Find duplicates of selected files
+* Better PDF preview, pure Black theme, floating sort bar
+* Two-finger selection everywhere

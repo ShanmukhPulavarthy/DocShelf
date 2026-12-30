@@ -1,0 +1,34 @@
+<p>Documents end up everywhere: Downloads, WhatsApp, Telegram, Bluetooth, your browser. File managers show you folders. <b>DocShelf shows you your documents.</b> It finds every PDF, Word, PowerPoint, Excel, text, font and APK file on your phone and puts them on one tidy shelf, while every file stays exactly where it is.</p>
+
+<p><b>Find everything</b></p>
+<ul>
+<li>Tabs for PDF, Word, PowerPoint, Excel, Text, Fonts and APKs, plus All Docs and Starred, with live counts</li>
+<li>Instant search, and sorting by name, date, size or recently opened; each tab and folder remembers its own sort</li>
+<li>Page and slide counts and PDF thumbnails right on the cards</li>
+</ul>
+
+<p><b>Organise without moving files</b></p>
+<ul>
+<li>Smart folders: give a folder keywords and it fills itself with every matching file, now and in future</li>
+<li>Pin any folder as its own tab, with one of 36 symbols</li>
+<li>Save to DocShelf: share a document from any app straight into a folder</li>
+</ul>
+
+<p><b>Work fast</b></p>
+<ul>
+<li>Quick look: flip through a PDF's pages without leaving the app, with pinch zoom and a scrubber</li>
+<li>Two-finger select, batch rename, and shake to act on selected files</li>
+<li>Document cleaner finds identical copies, even when they're named differently</li>
+<li>Deleted files go to Android's 30-day trash, with Undo</li>
+<li>Home-screen widget and shortcuts</li>
+</ul>
+
+<p><b>Share and back up</b></p>
+<ul>
+<li>Back up settings and folders to one small file; send a folder to a friend and DocShelf finds the same files on their phone by fingerprint</li>
+</ul>
+
+<p><b>Private by design</b></p>
+<p>DocShelf has <b>no internet permission</b>: no accounts, ads, analytics or trackers. It needs All files access (Android 11+) or storage access (Android 8-10) only to list your documents and to rename, trash or copy them when you ask.</p>
+
+<p>Material 3 Expressive design, your wallpaper's colours, Light, Dark, System and pure Black themes, and crisp haptics.</p>

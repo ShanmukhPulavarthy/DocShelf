@@ -36,6 +36,12 @@ android {
         }
     }
 
+    // No Google-encrypted dependency blob in the APK (IzzyOnDroid / F-Droid ask for this).
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release")
