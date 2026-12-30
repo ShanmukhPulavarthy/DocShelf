@@ -1,5 +1,5 @@
 <p align="center">
-  <img width="100%" alt="DocShelf banner" src="docs/readme/banner.jpg" />
+  <img width="100%" alt="DocShelf banner" src="docs/readme/banner.webp" />
 </p>
 
 <p align="center">
@@ -22,7 +22,12 @@
   <a href="https://github.com/ShanmukhPulavarthy/DocShelf/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/ShanmukhPulavarthy/DocShelf?style=flat-square&color=F6B100"></a>
 </p>
 
-<p align="center"><img src="docs/readme/chips.svg" height="40" alt="Kotlin · Jetpack Compose · Material 3 Expressive · No internet permission · Open source"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/chips-dark.png">
+    <img src="docs/readme/chips-light.png" height="40" alt="Kotlin · Jetpack Compose · Material 3 Expressive · No internet permission · Open source">
+  </picture>
+</p>
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
@@ -63,15 +68,13 @@ manuals, who just want to *find the thing* and open it.
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/readme/card-shelf.svg" width="56" alt=""><br>
-<b>Every document, one shelf</b><br>
+<img src="docs/readme/card-shelf.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Every document, one shelf</b><br>
 PDF, Word, PowerPoint, Excel, Text, Fonts and APKs in their own tabs, plus All Docs and Starred,
 with live counts. Page and slide counts and PDF thumbnails right on the cards.<br>
 <sub><code>tabs</code> <code>search</code> <code>sort</code></sub>
 </td>
 <td width="50%" valign="top">
-<img src="docs/readme/card-smart.svg" width="56" alt=""><br>
-<b>Smart folders</b><br>
+<img src="docs/readme/card-smart.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Smart folders</b><br>
 Give a folder keywords like <i>PYQ</i> or <i>Assignment</i> and it fills itself with every match,
 now and in future. Files are linked, never moved. Keep any file out with one tick.<br>
 <sub><code>keywords</code> <code>suggestions</code> <code>no copying</code></sub>
@@ -79,15 +82,13 @@ now and in future. Files are linked, never moved. Keep any file out with one tic
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/readme/card-pin.svg" width="56" alt=""><br>
-<b>Pinned tabs</b><br>
-Pin a folder next to your document types, with one of 36 subject symbols: maths, physics,
-code, law and more. Drag tabs into any order you like.<br>
-<sub><code>36 symbols</code> <code>drag to reorder</code></sub>
+<img src="docs/readme/card-pin.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Pinned tabs</b><br>
+Pin a folder next to your document types, with one of 36 symbols: subjects like maths, physics
+or code, or everyday shelves like Work, Bills, Health and Travel. Drag tabs into any order.<br>
+<sub><code>36 symbols</code> <code>study or everyday</code> <code>drag to reorder</code></sub>
 </td>
 <td valign="top">
-<img src="docs/readme/card-look.svg" width="56" alt=""><br>
-<b>Quick look</b><br>
+<img src="docs/readme/card-look.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Quick look</b><br>
 Hold a PDF's icon to flip through its pages without leaving DocShelf. Pinch or double-tap to
 zoom, drag the scrubber to jump.<br>
 <sub><code>preview</code> <code>pinch zoom</code> <code>scrubber</code></sub>
@@ -95,15 +96,13 @@ zoom, drag the scrubber to jump.<br>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/readme/card-select.svg" width="56" alt=""><br>
-<b>Select many, rename fast</b><br>
+<img src="docs/readme/card-select.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Select many, rename fast</b><br>
 Drag two fingers down the list to select a run of files. Star, share, move into folders or
-<b>batch rename</b> them one after another, with live "name taken" checks.<br>
-<sub><code>two-finger select</code> <code>batch rename</code></sub>
+<b>batch rename</b> them, with live "name taken" checks. Or just <b>shake your phone</b> to act on them.<br>
+<sub><code>two-finger select</code> <code>batch rename</code> <code>shake to act</code></sub>
 </td>
 <td valign="top">
-<img src="docs/readme/card-cleaner.svg" width="56" alt=""><br>
-<b>Document cleaner</b><br>
+<img src="docs/readme/card-cleaner.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Document cleaner</b><br>
 Finds identical copies even when they're named differently ("notes (1).pdf"), grouped by type.
 You choose what goes; nothing is ticked for you.<br>
 <sub><code>duplicates</code> <code>content match</code></sub>
@@ -111,15 +110,13 @@ You choose what goes; nothing is ticked for you.<br>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/readme/card-backup.svg" width="56" alt=""><br>
-<b>Backup & folder sharing</b><br>
+<img src="docs/readme/card-backup.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Backup & folder sharing</b><br>
 Save settings and folders to one small file. Send a folder to a friend: DocShelf finds the same
 files on their phone by <b>fingerprint</b>, even renamed, even downloaded later.<br>
 <sub><code>export</code> <code>import preview</code> <code>undo import</code></sub>
 </td>
 <td valign="top">
-<img src="docs/readme/card-trash.svg" width="56" alt=""><br>
-<b>Safe deletes</b><br>
+<img src="docs/readme/card-trash.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Safe deletes</b><br>
 Deleted files go to Android's 30-day trash with an instant Undo (or shake to undo). Restore or
 delete forever from <i>Recently deleted</i>.<br>
 <sub><code>30-day trash</code> <code>undo</code></sub>
@@ -127,15 +124,13 @@ delete forever from <i>Recently deleted</i>.<br>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/readme/card-share.svg" width="56" alt=""><br>
-<b>Save to DocShelf</b><br>
+<img src="docs/readme/card-share.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Save to DocShelf</b><br>
 Share a document from WhatsApp, Gmail or any app straight into a DocShelf folder. Copy files
 to another folder in one go.<br>
 <sub><code>share target</code> <code>copy to…</code></sub>
 </td>
 <td valign="top">
-<img src="docs/readme/card-home.svg" width="56" alt=""><br>
-<b>Right from your home screen</b><br>
+<img src="docs/readme/card-home.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Right from your home screen</b><br>
 A home-screen widget, app-icon shortcuts, and a home-screen icon for any file or folder you open
 often.<br>
 <sub><code>widget</code> <code>shortcuts</code></sub>
@@ -143,18 +138,15 @@ often.<br>
 </tr>
 <tr>
 <td valign="top">
-<img src="docs/readme/card-theme.svg" width="56" alt=""><br>
-<b>Looks like your phone</b><br>
+<img src="docs/readme/card-theme.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Looks like your phone</b><br>
 Material 3 Expressive shapes and motion in your wallpaper's colours. Light, Dark, System or pure
 <b>Black</b> themes, and five app-icon styles.<br>
 <sub><code>Material You</code> <code>AMOLED black</code> <code>icon styles</code></sub>
 </td>
 <td valign="top">
-<img src="docs/readme/card-haptics.svg" width="56" alt=""><br>
-<b>Feels precise</b><br>
-Crisp, tuned haptics on every tap, swipe and drag, using the best your phone's motor offers.
-Shake to act on selected files.<br>
-<sub><code>haptics</code> <code>shake actions</code></sub>
+<img src="docs/readme/card-haptics.svg" width="44" align="absmiddle" alt="">&nbsp;&nbsp;<b>Feels precise</b><br>
+Crisp, tuned haptics on every tap, swipe and drag, using the best your phone's motor offers.<br>
+<sub><code>haptics</code> <code>tuned per phone</code></sub>
 </td>
 </tr>
 </table>
@@ -171,7 +163,9 @@ Shake to act on selected files.<br>
 - **Open with…**, **Share**, **File info**, and a random-font button on the Fonts tab.
 - **APKs tab** shows each app's icon, name and version.
 - **What's new** after every update, plus a Features page in Settings.
+- **Shake to act:** with files selected, a shake can delete, share, star, rename, add them to a folder or clear the selection (you pick which). Shake again to undo.
 - Hidden somewhere in Settings is a little secret. Can you find it?
+- **More awesome, useful features are on the way.** Peek at the [roadmap](Roadmap.md).
 </details>
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
@@ -180,19 +174,19 @@ Shake to act on selected files.<br>
 
 <table>
 <tr>
-<td width="33%" align="center"><img src="docs/screenshots/app/01-pdf-tab.jpg" alt="PDF tab"><br><sub><b>PDF tab</b> · thumbnails, page counts, sort</sub></td>
-<td width="33%" align="center"><img src="docs/screenshots/app/02-folders.jpg" alt="Folders"><br><sub><b>Folders</b> · smart and pinned folders</sub></td>
-<td width="33%" align="center"><img src="docs/screenshots/app/03-pinned-tab.jpg" alt="Pinned tab symbols"><br><sub><b>Pinned tab</b> · pick a symbol</sub></td>
+<td width="33%" align="center"><img src="docs/screenshots/app/01-pdf-tab.webp" alt="PDF tab"><br><sub><b>PDF tab</b></sub></td>
+<td width="33%" align="center"><img src="docs/screenshots/app/02-folders.webp" alt="Folders"><br><sub><b>Folders</b></sub></td>
+<td width="33%" align="center"><img src="docs/screenshots/app/03-pinned-tab.webp" alt="Pinned tab symbols"><br><sub><b>Pinned tab</b></sub></td>
 </tr>
 <tr>
-<td align="center"><img src="docs/screenshots/app/04-batch-rename.jpg" alt="Batch rename"><br><sub><b>Batch rename</b> · see which folders it joins</sub></td>
-<td align="center"><img src="docs/screenshots/app/05-cleaner.jpg" alt="Document cleaner"><br><sub><b>Document cleaner</b> · identical copies</sub></td>
-<td align="center"><img src="docs/screenshots/app/06-backup.jpg" alt="Backup and sharing"><br><sub><b>Backup & sharing</b> · one small file</sub></td>
+<td align="center"><img src="docs/screenshots/app/04-batch-rename.webp" alt="Batch rename"><br><sub><b>Batch rename</b></sub></td>
+<td align="center"><img src="docs/screenshots/app/05-cleaner.webp" alt="Document cleaner"><br><sub><b>Document cleaner</b></sub></td>
+<td align="center"><img src="docs/screenshots/app/06-backup.webp" alt="Backup and sharing"><br><sub><b>Backup & sharing</b></sub></td>
 </tr>
 <tr>
-<td align="center"><img src="docs/screenshots/app/07-recently-deleted.jpg" alt="Recently deleted"><br><sub><b>Recently deleted</b> · 30 days to change your mind</sub></td>
-<td align="center"><img src="docs/screenshots/app/08-settings.jpg" alt="Settings"><br><sub><b>Settings</b> · four themes, your colours</sub></td>
-<td align="center"><img src="docs/screenshots/app/09-apks.jpg" alt="APKs tab"><br><sub><b>APKs</b> · app icons and versions</sub></td>
+<td align="center"><img src="docs/screenshots/app/07-recently-deleted.webp" alt="Recently deleted"><br><sub><b>Recently deleted</b></sub></td>
+<td align="center"><img src="docs/screenshots/app/08-settings.webp" alt="Settings"><br><sub><b>Settings</b></sub></td>
+<td align="center"><img src="docs/screenshots/app/09-apks.webp" alt="APKs tab"><br><sub><b>APKs</b></sub></td>
 </tr>
 </table>
 
@@ -290,4 +284,9 @@ DocShelf is open source under the [MIT License](LICENSE).
 
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
-<p align="center"><sub>Idea and design by <b>Shanmukh #2</b> · Made with Kotlin and a lot of tidy shelves</sub></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/signature-dark.png">
+    <img src="docs/readme/signature-light.png" height="48" alt="Idea and design by Shanmukh #2">
+  </picture>
+</p>
