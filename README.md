@@ -322,3 +322,5 @@ DocShelf is open source under the [MIT License](LICENSE).
     <img src="docs/readme/sign-light.png" height="48" alt="Idea and design by Shanmukh #2">
   </picture>
 </p>
+
+<p align="center"><sub><i>Idea, design and testing by Shanmukh #2 · code written with Claude</i></sub></p>
