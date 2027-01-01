@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Email the developer
+    url: mailto:shanmukh.pulavarthy@gmail.com
+    about: Questions that aren't bugs or feature ideas.

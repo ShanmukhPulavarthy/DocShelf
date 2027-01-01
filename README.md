@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="https://rookieenough.github.io/Orion-Data/app/?id=orbit%3Agithub.com%2Fshanmukhpulavarthy%2Fdocshelf"><img alt="Get it on Orion Store" src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" height="56"></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/ShanmukhPulavarthy/DocShelf"><img alt="Get it on Obtainium" src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="56"></a>
+  <a href="https://rookieenough.github.io/Orion-Data/app/?id=orbit%3Agithub.com%2Fshanmukhpulavarthy%2Fdocshelf"><img alt="Get it on Orion Store" src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" height="48"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/ShanmukhPulavarthy/DocShelf"><img alt="Get it on Obtainium" src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="71"></a>
 </p>
 
 <p align="center">
@@ -214,7 +214,7 @@ Crisp, tuned haptics on every tap, swipe and drag, using the best your phone's m
 <tr>
 <td align="center" valign="top" width="33%"><img src="docs/screenshots/app/07-recently-deleted.webp" alt="Recently deleted"><br><sub><b>Recently deleted</b></sub></td>
 <td align="center" valign="top" width="33%"><img src="docs/screenshots/app/08-settings.webp" alt="Settings"><br><sub><b>Settings</b></sub></td>
-<td align="center" valign="top" width="33%"><img src="docs/screenshots/app/09-apks.webp" alt="APKs tab"><br><sub><b>APKs</b></sub></td>
+<td align="center" valign="top" width="33%"><img src="docs/screenshots/app/09-apks.webp" alt="Inside a folder"><br><sub><b>Inside a folder</b></sub></td>
 </tr>
 </table>
 
