@@ -65,6 +65,7 @@ Versioning:
 - [ ] Updated Easter egg flow (10-tap unlock, late-stage hint only, larger card-bounded celebration without footer overlap, and a one-time re-discovery reset for the new font feature)
 
 ## v4.5.0
+- [ ] Tablets and foldables: two-pane layout (list + preview), wider file grids, centred Settings, tested on an unfolded screen
 - [ ] All shortcuts pre-selected by default in Restore Shortcuts
 - [ ] Allow re-adding folder shortcuts after renaming, marking duplicates in Restore Shortcuts
 - [ ] Pinned folders: choose whether their home screen shortcut opens the pinned tab or the Folders view
